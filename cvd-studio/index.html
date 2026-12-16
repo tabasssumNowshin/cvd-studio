@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Simulate protanopia, deuteranopia and tritanopia, identify which deficiency an image matches, analyse colour differences, and daltonize images so colours stay distinguishable. Everything runs in your browser.">
+<meta name="color-scheme" content="dark">
+<title>CVD Studio: Colour vision deficiency simulation, identification and enhancement</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='19' fill='%23111'/%3E%3Ccircle cx='13' cy='15' r='7' fill='%23d1342b'/%3E%3Ccircle cx='27' cy='15' r='7' fill='%232ca02c'/%3E%3Ccircle cx='20' cy='28' r='7' fill='%231f77b4'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0f1115;
+  --panel: #16191f;
+  --panel-2: #1d2129;
+  --line: #2a2f3a;
+  --text: #e9ecf1;
+  --muted: #a3abb7;
+  --accent: #f2a93b;
+  --accent-ink: #1a1206;
+  --blue: #6cb6ff;
+  --ok: #7fd1a5;
+  --warn: #f0c36b;
+  --bad: #f08c8c;
+  --radius: 12px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 8px; font-weight: 650; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+p { margin: 0 0 10px; }
+a { color: var(--blue); }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.note { font-size: 0.85rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+
+/* grid items may shrink below their content width (default min-width:auto would widen the page on phones) */
+main > *, .layout > *, .panel, .view, .tiles > *, .two > *, .metric-grid > *, .tile, .metric, .slot, .samples > * { min-width: 0; }
+/* ---- shell ---- */
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between;
+  padding: 10px clamp(12px, 3vw, 28px); background: rgba(15, 17, 21, 0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand svg { width: 34px; height: 34px; flex: none; }
+.brand h1 { font-size: 1.15rem; margin: 0; white-space: nowrap; }
+.brand .sub { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar__actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+main { max-width: 1500px; margin: 0 auto; padding: clamp(12px, 3vw, 28px); display: grid; gap: 16px; grid-template-areas: "intro" "layout" "method"; }
+.intro { grid-area: intro; }
+.layout { grid-area: layout; display: grid; grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.method { grid-area: method; }
+aside.sticky { position: sticky; top: 70px; display: grid; gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.panel > h2 { display: flex; align-items: center; gap: 8px; }
+.step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-size: 0.8rem; font-weight: 700; flex: none; }
+
+/* ---- controls ---- */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 6px 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; text-decoration: none; font-weight: 550; font-size: 0.92rem; }
+.btn:hover { border-color: #3a4150; }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn--primary:hover { filter: brightness(1.06); }
+.btn--ghost { background: transparent; }
+.btn--sm { min-height: 30px; padding: 2px 10px; font-size: 0.82rem; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 0.78rem; color: var(--muted); background: var(--panel-2); }
+.chip--warn { color: var(--warn); border-color: #5a4a22; }
+.field { display: grid; gap: 4px; margin: 10px 0; font-size: 0.9rem; }
+.field select { width: 100%; min-height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); padding: 4px 8px; }
+.field input[type="range"] { width: 100%; accent-color: var(--accent); }
+.segmented { display: flex; flex-wrap: wrap; gap: 4px; background: var(--panel-2); padding: 4px; border-radius: 10px; border: 1px solid var(--line); }
+.segmented button { flex: 1 1 auto; min-height: 34px; border: 0; background: transparent; color: var(--muted); padding: 4px 10px; border-radius: 7px; cursor: pointer; font-size: 0.88rem; font-weight: 550; white-space: nowrap; }
+.segmented button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.segmented--type button[aria-pressed="true"] { background: #2f6fb8; color: #fff; }
+
+/* ---- drop zones ---- */
+.slot { border: 1.5px dashed #3a4150; border-radius: 10px; min-height: 96px; display: grid; place-items: center; text-align: center; padding: 10px; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s; background: var(--panel-2); }
+.slot:hover, .slot:focus-visible { border-color: var(--accent); }
+.slot.dragover { border-color: var(--accent); background: #2a2211; }
+.slot canvas { display: block; max-width: 100%; max-height: 190px; height: auto; border-radius: 6px; }
+.slot .slot__hint { font-size: 0.88rem; color: var(--muted); }
+.slot .slot__hint strong { color: var(--text); display: block; font-weight: 600; }
+.slot .slot__meta { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+.samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+.samples button { padding: 0; border: 2px solid transparent; background: transparent; border-radius: 8px; cursor: pointer; overflow: hidden; }
+.samples button:hover, .samples button[aria-pressed="true"] { border-color: var(--accent); }
+.samples canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+.samples .cap { display: block; font-size: 0.68rem; color: var(--muted); padding: 2px 0 4px; text-align: center; }
+.status { font-size: 0.8rem; color: var(--muted); min-height: 1.4em; }
+
+/* ---- tabs ---- */
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tabs button { flex: 0 0 auto; border: 0; background: transparent; color: var(--muted); padding: 10px 14px; cursor: pointer; font-weight: 600; font-size: 0.92rem;
+  border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button .n { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-right: 6px; border-radius: 50%; background: var(--panel-2); font-size: 0.7rem; color: var(--muted); }
+.tabs button[aria-selected="true"] .n { background: var(--accent); color: var(--accent-ink); }
+.view { min-height: 320px; }
+.busy { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; padding: 12px 0; }
+.spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* ---- tiles ---- */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 12px 0; }
+.tile { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+.tile--best { border-color: var(--accent); }
+.tile__bar { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 10px; font-size: 0.82rem; border-bottom: 1px solid var(--line); }
+.tile__bar b { font-weight: 650; }
+.tile canvas { display: block; width: 100%; height: auto; background: #000; cursor: zoom-in; }
+.tile .cap { font-size: 0.78rem; color: var(--muted); padding: 6px 10px; border-top: 1px solid var(--line); margin-top: auto; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); font-size: 0.72rem; color: var(--muted); }
+.badge--best { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.badge--bad { color: var(--bad); border-color: #5a2a2a; }
+.badge--ok { color: var(--ok); border-color: #245a3e; }
+.two { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 12px 0; }
+.empty { border: 1.5px dashed #3a4150; border-radius: 10px; padding: 28px 16px; text-align: center; color: var(--muted); background: var(--panel-2); }
+
+/* ---- wipe compare ---- */
+.wipe { position: relative; touch-action: none; user-select: none; cursor: ew-resize; border-radius: 10px; overflow: hidden; background: #000; border: 1px solid var(--line); }
+.wipe canvas { display: block; width: 100%; height: auto; }
+.wipe .wipe__line { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,0.5); pointer-events: none; }
+.wipe .wipe__knob { position: absolute; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; font-weight: 700; pointer-events: none; box-shadow: 0 1px 6px rgba(0,0,0,0.6); }
+.wipe .wipe__tag { position: absolute; top: 8px; font-size: 0.72rem; padding: 2px 8px; background: rgba(0,0,0,0.6); border-radius: 6px; pointer-events: none; }
+.wipe__legend { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+/* ---- tables & metrics ---- */
+.table-wrap { overflow-x: auto; margin: 10px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { padding: 7px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+thead th { position: sticky; top: 0; background: var(--panel-2); color: var(--muted); font-weight: 600; z-index: 1; }
+tbody tr:last-child td { border-bottom: 0; }
+tr.is-best td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+table.wrap { table-layout: fixed; }
+table.wrap th, table.wrap td { white-space: normal; overflow-wrap: anywhere; }
+td.is-best { font-weight: 700; color: var(--text); }
+td.is-best::after { content: " ◀"; color: var(--accent); font-size: 0.75rem; }
+.metric-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin: 12px 0; }
+.metric { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.metric .k { font-size: 0.75rem; color: var(--muted); display: block; }
+.metric .v { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.metric .d { font-size: 0.78rem; color: var(--muted); }
+.up { color: var(--ok); } .down { color: var(--bad); }
+.verdict { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--panel-2); margin-bottom: 12px; }
+.verdict .type { font-size: clamp(1.4rem, 4vw, 2rem); font-weight: 750; letter-spacing: 0.3px; }
+.verdict .conf { font-size: 0.95rem; color: var(--muted); }
+.confbar { display: grid; gap: 6px; margin: 10px 0; }
+.confbar .row { display: grid; grid-template-columns: 100px 1fr 48px; align-items: center; gap: 8px; font-size: 0.85rem; }
+.confbar .track { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
+.confbar .fill { height: 100%; background: var(--blue); }
+.confbar .row.is-top .fill { background: var(--accent); }
+.confbar .row .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.matrix td.is-diag { background: #1f2a22; color: var(--ok); font-weight: 700; }
+.matrix td.is-off { color: var(--bad); }
+.matrix th { text-align: center; }
+.matrix td, .matrix th { min-width: 72px; }
+.pairrow { display: grid; grid-template-columns: 28px 28px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
+.swatch { width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.18); }
+.trackbar { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); position: relative; }
+.trackbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); }
+.trackbar i.after { background: var(--accent); opacity: 0.9; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px 18px; font-size: 0.78rem; color: var(--muted); align-items: center; margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+.scalebar { width: 120px; height: 10px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; vertical-align: -2px; }
+details.method-box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; }
+details.method-box summary { cursor: pointer; font-weight: 650; font-size: 1rem; }
+details.method-box .cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; }
+details.method-box table { font-size: 0.82rem; }
+details.method-box td, details.method-box th { padding: 4px 6px; font-family: var(--mono); text-align: right; }
+details.method-box th:first-child, details.method-box td:first-child { text-align: left; }
+ol.refs { padding-left: 20px; font-size: 0.88rem; }
+ol.refs li { margin-bottom: 6px; word-break: break-word; }
+
+/* ---- lightbox ---- */
+dialog.lb { border: 0; padding: 0; background: transparent; max-width: 100vw; max-height: 100vh; margin: auto; }
+dialog.lb::backdrop { background: rgba(0,0,0,0.85); }
+.lb__bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px 10px 0 0; padding: 6px 10px; font-size: 0.88rem; }
+.lb__bar .btn { background: var(--panel-2); }
+.lb__stage { background: #000; max-width: min(96vw, 1400px); max-height: 84vh; overflow: auto; border-radius: 0 0 10px 10px; border: 1px solid var(--line); border-top: 0; }
+.lb__stage canvas { display: block; max-width: 100%; height: auto; }
+.lb__stage.zoom canvas { max-width: none; }
+caption { text-align: left; color: var(--muted); font-size: 0.85rem; padding: 6px 10px; caption-side: top; white-space: normal; }
+.matrix tbody th { text-align: left; font-weight: 600; }
+.segmented { margin: 10px 0 12px; }
+.wipe { margin-top: 12px; }
+.trackbar .thresh { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff; opacity: 0.85; }
+.pairrow .trackbar { min-width: 90px; }
+.pairrow .mono { min-width: 96px; text-align: right; }
+.pairrow .st { display: block; font-style: normal; font-size: 0.7rem; color: var(--muted); }
+.pairrow .st--ok { color: var(--ok); }
+.pairrow .st--bad { color: var(--bad); }
+hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
+.view h3 { margin-top: 16px; }
+footer { padding-left: clamp(12px, 3vw, 28px); padding-right: clamp(12px, 3vw, 28px); }
+footer { color: var(--muted); font-size: 0.82rem; padding: 8px 0 24px; max-width: 1500px; margin: 0 auto; }
+
+/* ---- responsive ---- */
+@media (max-width: 960px) {
+  .layout { grid-template-columns: 1fr; }
+  aside.sticky { position: static; }
+}
+@media (max-width: 640px) {
+  .brand .sub { display: none; }
+  .samples { grid-template-columns: repeat(4, 1fr); }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .metric-grid { grid-template-columns: 1fr 1fr; }
+  .confbar .row { grid-template-columns: 76px 1fr 44px; }
+  main { padding: 12px; }
+}
+@media (max-width: 400px) { .tiles { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#1b1e25"/><circle cx="13" cy="15" r="7" fill="#d1342b"/><circle cx="27" cy="15" r="7" fill="#2ca02c"/><circle cx="20" cy="28" r="7" fill="#1f77b4"/></svg>
+    <div>
+      <h1>CVD Studio</h1>
+      <span class="sub" id="brand-sub">Colour vision deficiency simulation, identification and enhancement</span>
+    </div>
+  </div>
+  <div class="topbar__actions">
+    <span class="chip chip--warn">Not a medical device</span>
+    <button class="btn btn--ghost btn--sm" type="button" id="btn-method">Method &amp; references</button>
+  </div>
+</header>
+
+<main>
+  <section class="intro panel" aria-labelledby="intro-title">
+    <h2 id="intro-title">See what colour vision deficiency changes, and put it right</h2>
+    <p>Pick an image below. The app simulates protanopia, deuteranopia and tritanopia with standard RGB transformation matrices, tells you which deficiency an already colour-deficient image matches, measures the colour differences (ΔE in CIELAB, MSE, SSIM), and daltonizes the image so that colours become distinguishable again. Images never leave your device.</p>
+    <p class="note">This is image-to-simulation matching and recolouring for design and education. It is not a medical diagnosis and must not be used to determine a person's colour vision deficiency.</p>
+  </section>
+
+  <div class="layout">
+    <aside class="sticky" aria-label="Image inputs and settings">
+      <section class="panel">
+        <h2><span class="step-no">1</span>Original image</h2>
+        <div class="slot" id="slot-original" role="button" tabindex="0" aria-label="Choose the original image">
+          <div class="slot__hint"><strong>Click, tap or drop an image</strong>PNG, JPEG or WebP</div>
+        </div>
+        <div class="slot__meta" id="meta-original"></div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn btn--primary btn--sm" type="button" id="btn-upload-original">Upload image</button>
+          <button class="btn btn--sm" type="button" id="btn-clear-original" disabled>Clear</button>
+        </div>
+        <h3 style="margin-top:12px">Sample images</h3>
+        <div class="samples" id="samples"></div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step-no">2</span>Deficient image <span class="muted small">(optional)</span></h2>
+        <div class="slot" id="slot-deficient" role="button" tabindex="0" aria-label="Choose an already colour-deficient image">
+          <div class="slot__hint"><strong>Add a colour-deficient image</strong>to identify its deficiency type</div>
+        </div>
+        <div class="slot__meta" id="meta-deficient"></div>
+        <div class="btn-row" style="margin-top:8px">
+          <button class="btn btn--sm" type="button" id="btn-upload-deficient">Upload image</button>
+          <button class="btn btn--sm" type="button" id="btn-clear-deficient" disabled>Clear</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2><span class="step-no">3</span>Daltonization target</h2>
+        <div class="field">
+          <label for="sel-deficiency">Deficiency to enhance for</label>
+          <select id="sel-deficiency">
+            <option value="auto">Automatic (identification result)</option>
+            <option value="protanopia">Protanopia</option>
+            <option value="deuteranopia">Deuteranopia</option>
+            <option value="tritanopia">Tritanopia</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="strength">Correction strength: <span class="mono" id="strength-val">100%</span></label>
+          <input type="range" id="strength" min="0" max="100" step="5" value="100">
+        </div>
+        <div class="field">
+          <label for="sel-identify-mode">Identification mode</label>
+          <select id="sel-identify-mode">
+            <option value="two">Two images (recommended)</option>
+            <option value="single">Single deficient image (estimate)</option>
+          </select>
+        </div>
+        <div class="status" id="status" role="status" aria-live="polite"></div>
+      </section>
+    </aside>
+
+    <section class="panel" aria-label="Results">
+      <div class="tabs" role="tablist" aria-label="Pipeline stages">
+        <button role="tab" id="tab-simulate" aria-controls="view-simulate" aria-selected="true" data-view="simulate"><span class="n">1</span>Simulate</button>
+        <button role="tab" id="tab-identify" aria-controls="view-identify" aria-selected="false" data-view="identify"><span class="n">2</span>Identify</button>
+        <button role="tab" id="tab-diff" aria-controls="view-diff" aria-selected="false" data-view="diff"><span class="n">3</span>Colour difference</button>
+        <button role="tab" id="tab-daltonize" aria-controls="view-daltonize" aria-selected="false" data-view="daltonize"><span class="n">4</span>Daltonize</button>
+        <button role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false" data-view="compare"><span class="n">5</span>Compare</button>
+        <button role="tab" id="tab-evaluate" aria-controls="view-evaluate" aria-selected="false" data-view="evaluate"><span class="n">6</span>Evaluate</button>
+      </div>
+      <div class="view" id="view-simulate" role="tabpanel" aria-labelledby="tab-simulate"></div>
+      <div class="view" id="view-identify" role="tabpanel" aria-labelledby="tab-identify" hidden></div>
+      <div class="view" id="view-diff" role="tabpanel" aria-labelledby="tab-diff" hidden></div>
+      <div class="view" id="view-daltonize" role="tabpanel" aria-labelledby="tab-daltonize" hidden></div>
+      <div class="view" id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden></div>
+      <div class="view" id="view-evaluate" role="tabpanel" aria-labelledby="tab-evaluate" hidden></div>
+    </section>
+  </div>
+
+  <section class="method">
+    <details class="method-box" id="method">
+      <summary>Method and references</summary>
+      <div class="cols">
+        <div>
+          <h3>Simulation: standard RGB matrices</h3>
+          <p class="small">Each deficiency has one 3×3 matrix applied to the gamma-encoded R, G, B values of every pixel: R′ = m₀₀R + m₀₁G + m₀₂B, and likewise for G′ and B′.</p>
+          <div class="table-wrap"><table id="tbl-matrices"></table></div>
+        </div>
+        <div>
+          <h3>Daltonization: error signal</h3>
+          <p class="small">The error signal E = original − simulated is the information the simulation loses. It is redistributed towards the channels the deficiency still sees: D = original + s·(C·E), with the correction matrix C below and strength s.</p>
+          <div class="table-wrap"><table id="tbl-corr"></table></div>
+        </div>
+        <div>
+          <h3>Metrics and classifier</h3>
+          <p class="small">ΔE is the Euclidean distance in CIELAB (D65, ΔE*ab). MSE, PSNR and SSIM (11×11 Gaussian window, σ 1.5) compare images; histogram correlation compares the per-channel 256-bin histograms. Single-image identification uses 17 colour features (channel statistics, hue histogram, red–green and blue–yellow opponent energies, and the share of pixels whose red and green stay more than 2.5 levels apart, counted on a 5×5-smoothed copy so that noise does not count) with a distance-weighted 7-nearest-neighbour classifier on mean-centred features, trained on simulated examples generated in your browser.</p>
+          <h3>References</h3>
+          <ol class="refs">
+            <li>Standard RGB transformation matrices (Coblis / colorjack matrix set): <a href="https://gist.github.com/Lokno/df7c3bfdc9ad32558bb7" rel="noopener" target="_blank">gist.github.com/Lokno/df7c3bfdc9ad32558bb7</a></li>
+            <li>Fidaner, O., Lin, P., Ozguven, N. (2005). Analysis of Color Blindness (error-transform daltonization, gain 0.7): <a href="http://acorn.stanford.edu/psych221/projects/2005/ofidaner/project_report.pdf" rel="noopener" target="_blank">acorn.stanford.edu/psych221/projects/2005/ofidaner/project_report.pdf</a>, Matlab code <a href="http://acorn.stanford.edu/psych221/projects/2005/ofidaner/conv_img.m" rel="noopener" target="_blank">conv_img.m</a></li>
+            <li>Review of open-source CVD simulations and the gamma issue of these matrices: <a href="https://daltonlens.org/opensource-cvd-simulation" rel="noopener" target="_blank">daltonlens.org/opensource-cvd-simulation</a></li>
+            <li>Wang, Z., Bovik, A. C., Sheikh, H. R., Simoncelli, E. P. (2004). Image quality assessment: from error visibility to structural similarity. IEEE TIP 13(4). (SSIM)</li>
+            <li>CIE (1976). CIELAB uniform colour space, illuminant D65. (ΔE*ab)</li>
+          </ol>
+        </div>
+      </div>
+    </details>
+  </section>
+</main>
+
+<dialog class="lb" id="lightbox" aria-label="Image preview">
+  <div class="lb__bar"><span id="lb-title"></span><span class="btn-row"><button class="btn btn--sm" type="button" id="lb-zoom">Zoom 1:1</button><button class="btn btn--sm" type="button" id="lb-download">Download PNG</button><button class="btn btn--sm" type="button" id="lb-close">Close</button></span></div>
+  <div class="lb__stage" id="lb-stage"></div>
+</dialog>
+
+<input type="file" id="file-original" accept="image/*" hidden>
+<input type="file" id="file-deficient" accept="image/*" hidden>
+<footer>Everything is computed locally in your browser; no image is uploaded. Tritanopia daltonization uses a correction matrix symmetrical to Fidaner's red–green one (an extension, not from the paper).</footer>
+
+<script>
+/* ==========================================================================
+   CVD engine: pure functions only (no DOM access). The page and the Node
+   test harness share this block verbatim. It mirrors python/cvdlib.py.
+   Image = { w, h, data: Float32Array(3*w*h) }, RGB in 0..1 on the 8-bit grid,
+   row-major, data[(y*w + x)*3 + c].
+   ========================================================================== */
+const CVD = (() => {
+  'use strict';
+  const TYPES = ['protanopia', 'deuteranopia', 'tritanopia'];
+  const TYPE_LABEL = { protanopia: 'Protanopia', deuteranopia: 'Deuteranopia', tritanopia: 'Tritanopia' };
+  const TYPE_SHORT = { protanopia: 'Protan.', deuteranopia: 'Deutan.', tritanopia: 'Tritan.' };
+
+  // Standard RGB transformation matrices (R' = m0*R + m1*G + m2*B), the
+  // Coblis / colorjack matrix set, applied to gamma-encoded sRGB values as published.
+  const SIM = {
+    protanopia: [0.567, 0.433, 0.000, 0.558, 0.442, 0.000, 0.000, 0.242, 0.758],
+    deuteranopia: [0.625, 0.375, 0.000, 0.700, 0.300, 0.000, 0.000, 0.300, 0.700],
+    tritanopia: [0.950, 0.050, 0.000, 0.000, 0.433, 0.567, 0.000, 0.475, 0.525],
+  };
+  // Error redistribution for daltonization. Protanopia/deuteranopia: Fidaner's
+  // matrix (lost red-green error added to G and B with gain 0.7).
+  // Tritanopia: symmetric extension (lost blue-yellow error added to R and G).
+  const CORR = {
+    protanopia: [0, 0, 0, 0.7, 1, 0, 0.7, 0, 1],
+    deuteranopia: [0, 0, 0, 0.7, 1, 0, 0.7, 0, 1],
+    tritanopia: [1, 0, 0.7, 0, 1, 0.7, 0, 0, 0],
+  };
+
+  const rhu = (x) => Math.floor(x + 0.5); // round half up, same rule as the Python module
+  const clampI = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  function makeImage(w, h) { return { w, h, data: new Float32Array(w * h * 3) }; }
+  function fromRGBA(rgba, w, h) {
+    const img = makeImage(w, h), d = img.data;
+    for (let i = 0, j = 0; i < w * h; i++, j += 4) { d[i * 3] = rgba[j] / 255; d[i * 3 + 1] = rgba[j + 1] / 255; d[i * 3 + 2] = rgba[j + 2] / 255; }
+    return img;
+  }
+  function fromRGB(bytes, w, h) {
+    const img = makeImage(w, h), d = img.data;
+    for (let i = 0; i < d.length; i++) d[i] = bytes[i] / 255;
+    return img;
+  }
+  function toRGBA(img) {
+    const out = new Uint8ClampedArray(img.w * img.h * 4), d = img.data;
+    for (let i = 0, j = 0; i < img.w * img.h; i++, j += 4) {
+      out[j] = Math.round(d[i * 3] * 255); out[j + 1] = Math.round(d[i * 3 + 1] * 255);
+      out[j + 2] = Math.round(d[i * 3 + 2] * 255); out[j + 3] = 255;
+    }
+    return out;
+  }
+  function toUint8(img) {
+    const out = new Uint8ClampedArray(img.w * img.h * 3), d = img.data;
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(d[i] * 255);
+    return out;
+  }
+  function toInt(img) { // exact 0..255 integers (inputs are floats, so round first)
+    const out = new Int32Array(img.w * img.h * 3), d = img.data;
+    for (let i = 0; i < out.length; i++) out[i] = Math.round(d[i] * 255);
+    return out;
+  }
+  function fromInts(a, w, h) {
+    const img = makeImage(w, h);
+    for (let i = 0; i < a.length; i++) img.data[i] = a[i] / 255;
+    return img;
+  }
+  function pixel(r, g, b) { const p = makeImage(1, 1); p.data[0] = r; p.data[1] = g; p.data[2] = b; return p; }
+
+  /* ---------------- simulation and daltonization ----------------
+     Arithmetic runs on exact 0..255 integers with doubles and rounds half up,
+     so the browser and the Python module give bit-identical output. */
+  function simulate(img, type) {
+    const m = SIM[type], s = toInt(img), out = new Int32Array(s.length), n = s.length;
+    for (let i = 0; i < n; i += 3) {
+      const r = s[i], g = s[i + 1], b = s[i + 2];
+      out[i] = clampI(rhu(m[0] * r + m[1] * g + m[2] * b));
+      out[i + 1] = clampI(rhu(m[3] * r + m[4] * g + m[5] * b));
+      out[i + 2] = clampI(rhu(m[6] * r + m[7] * g + m[8] * b));
+    }
+    return fromInts(out, img.w, img.h);
+  }
+  // Error signal: what the simulation loses (original - simulated), in 0..1 units
+  function errorSignal(img, type) {
+    const s = toInt(simulate(img, type)), o = toInt(img), out = makeImage(img.w, img.h);
+    for (let i = 0; i < o.length; i++) out.data[i] = (o[i] - s[i]) / 255;
+    return out;
+  }
+  // Daltonization: original + strength * (CORR * error)
+  function daltonize(img, type, strength = 1) {
+    const c = CORR[type], s = toInt(simulate(img, type)), o = toInt(img), out = new Int32Array(o.length);
+    for (let i = 0; i < o.length; i += 3) {
+      const er = o[i] - s[i], eg = o[i + 1] - s[i + 1], eb = o[i + 2] - s[i + 2];
+      out[i] = clampI(o[i] + rhu(strength * (c[0] * er + c[1] * eg + c[2] * eb)));
+      out[i + 1] = clampI(o[i + 1] + rhu(strength * (c[3] * er + c[4] * eg + c[5] * eb)));
+      out[i + 2] = clampI(o[i + 2] + rhu(strength * (c[6] * er + c[7] * eg + c[8] * eb)));
+    }
+    return fromInts(out, img.w, img.h);
+  }
+
+  /* ---------------- CIELAB (D65) ---------------- */
+  const LUT = [0, 1, 2].map(() => { const t = new Float64Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; t[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); } return t; });
+  const XYZ = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]];
+  const WP = [0.95047, 1.0, 1.08883];
+  function fLab(t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; }
+  function labOf8(r, g, b) { // integer RGB -> [L, a, b]
+    const lr = LUT[0][r], lg = LUT[1][g], lb = LUT[2][b];
+    const x = XYZ[0][0] * lr + XYZ[0][1] * lg + XYZ[0][2] * lb;
+    const y = XYZ[1][0] * lr + XYZ[1][1] * lg + XYZ[1][2] * lb;
+    const z = XYZ[2][0] * lr + XYZ[2][1] * lg + XYZ[2][2] * lb;
+    const fx = fLab(x / WP[0]), fy = fLab(y / WP[1]), fz = fLab(z / WP[2]);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  function lab(color) { // engine image -> Float32Array of L,a,b per pixel
+    const u8 = toUint8(color), n = color.w * color.h, out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const v = labOf8(u8[i * 3], u8[i * 3 + 1], u8[i * 3 + 2]);
+      out[i * 3] = v[0]; out[i * 3 + 1] = v[1]; out[i * 3 + 2] = v[2];
+    }
+    return out;
+  }
+  function deltaE(lab1, i, lab2, j) {
+    const dl = lab1[i * 3] - lab2[j * 3], da = lab1[i * 3 + 1] - lab2[j * 3 + 1], db = lab1[i * 3 + 2] - lab2[j * 3 + 2];
+    return Math.sqrt(dl * dl + da * da + db * db);
+  }
+  // Per-pixel dE map + statistics
+  function deltaEStats(labA, labB, wantMap = true) {
+    const n = labA.length / 3, map = wantMap ? new Float32Array(n) : null, hist = new Uint32Array(130);
+    let sum = 0, max = 0, over10 = 0, over20 = 0;
+    for (let i = 0; i < n; i++) {
+      const d = deltaE(labA, i, labB, i);
+      if (map) map[i] = d;
+      sum += d; if (d > max) max = d; if (d > 10) over10++; if (d > 20) over20++;
+      hist[Math.min(129, Math.floor(d))]++;
+    }
+    let acc = 0, p95 = max;
+    for (let b = 0; b < 130; b++) { acc += hist[b]; if (acc >= 0.95 * n) { p95 = b + 0.5; break; } }
+    return { map, mean: sum / n, p95, max, frac10: over10 / n, frac20: over20 / n };
+  }
+  function colorDE(c1, c2) { return deltaEStats(lab(c1), lab(c2), false).mean; }
+
+  /* ---------------- basic image metrics ---------------- */
+  // Mean squared error over all RGB components (the standard PSNR convention)
+  function mse(a, b) {
+    let s = 0; const x = a.data, y = b.data;
+    for (let i = 0; i < x.length; i++) { const d = (x[i] - y[i]) * 255; s += d * d; }
+    return s / x.length;
+  }
+  function psnr(m) { return m <= 1e-9 ? 99 : 10 * Math.log10(255 * 255 / m); }
+  function luma(img) {
+    const n = img.w * img.h, out = new Float32Array(n), d = img.data;
+    for (let i = 0; i < n; i++) out[i] = 0.2126 * d[i * 3] + 0.7152 * d[i * 3 + 1] + 0.0722 * d[i * 3 + 2];
+    return out;
+  }
+  // SSIM (Wang et al. 2004): 11x11 Gaussian window, sigma 1.5, valid region
+  function ssim(yA, yB, w, h) {
+    const win = 11, sig = 1.5, C1 = 0.01 * 0.01, C2 = 0.03 * 0.03, half = 5;
+    if (w < win || h < win) return NaN;
+    const k = new Float64Array(win); let ks = 0;
+    for (let i = 0; i < win; i++) { k[i] = Math.exp(-((i - half) ** 2) / (2 * sig * sig)); ks += k[i]; }
+    for (let i = 0; i < win; i++) k[i] /= ks;
+    const tw = w - 2 * half, th = h - 2 * half;
+    const conv = (src) => {
+      const tmp = new Float64Array(tw * h), out = new Float64Array(tw * th);
+      for (let y = 0; y < h; y++) for (let x = 0; x < tw; x++) { let s = 0; for (let i = 0; i < win; i++) s += k[i] * src[y * w + x + i]; tmp[y * tw + x] = s; }
+      for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) { let s = 0; for (let i = 0; i < win; i++) s += k[i] * tmp[(y + i) * tw + x]; out[y * tw + x] = s; }
+      return out;
+    };
+    const n = w * h, prod = new Float64Array(n), sqA = new Float64Array(n), sqB = new Float64Array(n);
+    for (let i = 0; i < n; i++) { prod[i] = yA[i] * yB[i]; sqA[i] = yA[i] * yA[i]; sqB[i] = yB[i] * yB[i]; }
+    const mA = conv(yA), mB = conv(yB), mAB = conv(prod), vA = conv(sqA), vB = conv(sqB);
+    let s = 0;
+    for (let i = 0; i < tw * th; i++) {
+      const a = mA[i] * mA[i], b = mB[i] * mB[i], cov = mAB[i] - mA[i] * mB[i];
+      s += ((2 * mA[i] * mB[i] + C1) * (2 * cov + C2)) / ((a + b + C1) * (vA[i] - a + vB[i] - b + C2));
+    }
+    return s / (tw * th);
+  }
+  function channelHistogram(img, ch) {
+    const h = new Float64Array(256), d = img.data;
+    for (let i = ch; i < d.length; i += 3) h[Math.round(d[i] * 255)]++;
+    const n = d.length / 3; for (let i = 0; i < 256; i++) h[i] /= n;
+    return h;
+  }
+  function pearson(h1, h2) {
+    let m1 = 0, m2 = 0; for (let i = 0; i < 256; i++) { m1 += h1[i]; m2 += h2[i]; } m1 /= 256; m2 /= 256;
+    let c = 0, v1 = 0, v2 = 0;
+    for (let i = 0; i < 256; i++) { c += (h1[i] - m1) * (h2[i] - m2); v1 += (h1[i] - m1) ** 2; v2 += (h2[i] - m2) ** 2; }
+    return (v1 === 0 || v2 === 0) ? 0 : c / Math.sqrt(v1 * v2);
+  }
+  function histCorrelation(a, b) {
+    return (pearson(channelHistogram(a, 0), channelHistogram(b, 0)) +
+            pearson(channelHistogram(a, 1), channelHistogram(b, 1)) +
+            pearson(channelHistogram(a, 2), channelHistogram(b, 2))) / 3;
+  }
+  // All similarity scores of a candidate against a reference (same size required)
+  function compareImages(ref, cand) {
+    const m = mse(ref, cand);
+    return { dE: deltaEStats(lab(ref), lab(cand), false), mse: m, psnr: psnr(m),
+             ssim: ssim(luma(ref), luma(cand), ref.w, ref.h), histCorr: histCorrelation(ref, cand) };
+  }
+
+  /* ---------------- resizing (area average, two passes) ---------------- */
+  function boxResample(src, dst, inLen, outLen, line, comps) {
+    const scale = inLen / outLen, len = line * comps;
+    for (let o = 0; o < outLen; o++) {
+      const start = o * scale, end = start + scale, acc = new Float64Array(len);
+      let cur = start, i = Math.floor(start), wsum = 0;
+      while (cur < end - 1e-9 && i < inLen) {
+        const next = Math.min(end, i + 1), w = next - cur, base = i * len;
+        for (let k = 0; k < len; k++) acc[k] += w * src[base + k];
+        wsum += w; cur = next; i++;
+      }
+      const ob = o * len;
+      for (let k = 0; k < len; k++) dst[ob + k] = acc[k] / wsum;
+    }
+  }
+  function resize(img, dw, dh) {
+    dw = Math.max(1, Math.round(dw)); dh = Math.max(1, Math.round(dh));
+    if (dw === img.w && dh === img.h) return { w: img.w, h: img.h, data: new Float32Array(img.data) };
+    const tmp = new Float32Array(dw * img.h * 3);
+    for (let y = 0; y < img.h; y++) boxResample(img.data.subarray(y * img.w * 3, (y + 1) * img.w * 3), tmp.subarray(y * dw * 3, (y + 1) * dw * 3), img.w, dw, 1, 3);
+    const out = makeImage(dw, dh);
+    boxResample(tmp, out.data, img.h, dh, dw, 3);
+    return out;
+  }
+  function fitMax(img, maxSide) {
+    const s = maxSide / Math.max(img.w, img.h);
+    return s >= 1 ? { w: img.w, h: img.h, data: new Float32Array(img.data) } : resize(img, img.w * s, img.h * s);
+  }
+
+  /* ---------------- single-image features and classifier ---------------- */
+  const FEATURE_NAMES = ['R mean', 'G mean', 'B mean', 'R sd', 'G sd', 'B sd',
+    'hue share: red', 'hue share: yellow', 'hue share: green', 'hue share: cyan', 'hue share: blue', 'hue share: magenta',
+    'RG opponent energy', 'BY opponent energy', 'RG share of opponent sd', 'GB share of opponent sd', 'share with |R-G| > 2.5 levels (5×5 smoothed)'];
+  // Separable box blur with replicated edges (radius r), used for one feature
+  function boxBlur(img, r) {
+    const w = img.w, h = img.h, d = img.data, tmp = new Float64Array(d.length), res = new Float64Array(d.length), n = 2 * r + 1;
+    for (let y = 0; y < h; y++) for (let c = 0; c < 3; c++) {
+      let s = 0; for (let k = -r; k <= r; k++) s += d[(y * w + Math.min(w - 1, Math.max(0, k))) * 3 + c];
+      for (let x = 0; x < w; x++) {
+        if (x > 0) s += d[(y * w + Math.min(w - 1, x + r)) * 3 + c] - d[(y * w + Math.max(0, x - r - 1)) * 3 + c];
+        tmp[(y * w + x) * 3 + c] = s / n;
+      }
+    }
+    for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+      let s = 0; for (let k = -r; k <= r; k++) s += tmp[(Math.min(h - 1, Math.max(0, k)) * w + x) * 3 + c];
+      for (let y = 0; y < h; y++) {
+        if (y > 0) s += tmp[(Math.min(h - 1, y + r) * w + x) * 3 + c] - tmp[(Math.max(0, y - r - 1) * w + x) * 3 + c];
+        res[(y * w + x) * 3 + c] = s / n;
+      }
+    }
+    return { w, h, data: res };
+  }
+  // Colour features of one image: channel statistics, hue histogram, opponent
+  // energies and the share of pixels whose red and green are more than 2.5 levels
+  // apart. The last one separates protanopia from deuteranopia: the protanopia
+  // matrix maps R and G to (almost) the same value (they differ by 0.9% of the
+  // original red-green difference, at most 2.3 levels), the deuteranopia matrix
+  // keeps 7.5% of it, so up to 19 levels. It is counted on a 5x5 box-blurred
+  // copy so that sensor noise and JPEG artefacts do not count as a difference
+  // (85.0% -> 96.7% single-image accuracy on the built-in evaluation).
+  function extractFeatures(img) {
+    const d = img.data, n = d.length / 3, f = new Float64Array(FEATURE_NAMES.length);
+    let sr = 0, sg = 0, sb = 0, srr = 0, sgg = 0, sbb = 0, rgE = 0, byE = 0, rgApart = 0;
+    // 17: red-green residual, counted on a smoothed copy
+    let mrg = 0, mby = 0, mgb = 0, mgr = 0, qrg = 0, qby = 0, qgb = 0, qgr = 0, satN = 0;
+    for (let i = 0; i < d.length; i += 3) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      sr += r; sg += g; sb += b; srr += r * r; sgg += g * g; sbb += b * b;
+      const rg = r - g, by = 0.5 * (r + g) - b, gb = g - b, gr = 0.5 * (g + b) - r;
+      rgE += Math.abs(rg); byE += Math.abs(by);
+      mrg += rg; qrg += rg * rg; mby += by; qby += by * by; mgb += gb; qgb += gb * gb; mgr += gr; qgr += gr * gr;
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn, v = mx, s = v > 0 ? c / v : 0;
+      if (s > 0.25 && v > 0.15) {
+        satN++;
+        let hue = c === 0 ? 0 : mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
+        f[6 + Math.floor(((hue * 60 + 30.0001) % 360) / 60)]++;
+      }
+    }
+    const mr = sr / n, mg = sg / n, mb = sb / n;
+    f[0] = mr; f[1] = mg; f[2] = mb;
+    f[3] = Math.sqrt(Math.max(0, srr / n - mr * mr)); f[4] = Math.sqrt(Math.max(0, sgg / n - mg * mg)); f[5] = Math.sqrt(Math.max(0, sbb / n - mb * mb));
+    if (satN) for (let i = 6; i < 12; i++) f[i] /= satN;
+    f[12] = rgE / n; f[13] = byE / n;
+    const sd = (q, m, c) => Math.sqrt(Math.max(0, q / c - (m / c) ** 2));
+    const sRG = sd(qrg, mrg, n), sBY = sd(qby, mby, n), sGB = sd(qgb, mgb, n), sGR = sd(qgr, mgr, n), eps = 1e-6;
+    f[14] = sRG / (sRG + sBY + eps); f[15] = sGB / (sGB + sGR + eps);
+    const sm = boxBlur(img, 2).data;
+    for (let i = 0; i < sm.length; i += 3) if (Math.abs(sm[i] - sm[i + 1]) * 255 > 2.5) rgApart++;
+    f[16] = rgApart / n;
+    return f;
+  }
+  // k-nearest-neighbour classifier, inverse-distance weighted, on mean-centred
+  // features. The features are not rescaled to unit variance: they are all
+  // statistics on a 0..1 scale, and rescaling measured lower on the
+  // leave-one-image-out protocol (65.6% vs 82.3%), because it gives hue sectors
+  // that barely occur the same weight as the dominant colour statistics.
+  // samples: [{ x: Float64Array, label: string }]
+  function trainKNN(samples, k = 7) {
+    const n = samples.length, dim = n ? samples[0].x.length : FEATURE_NAMES.length, mean = new Float64Array(dim);
+    for (const s of samples) for (let j = 0; j < dim; j++) mean[j] += s.x[j] / n;
+    const z = (x) => { const o = new Float64Array(dim); for (let j = 0; j < dim; j++) o[j] = x[j] - mean[j]; return o; };
+    const zs = samples.map((s) => ({ z: z(s.x), label: s.label }));
+    const kk = Math.min(k, zs.length);
+    function predict(x) {
+      const zx = z(x), dist = zs.map((s, i) => { let dd = 0; for (let j = 0; j < dim; j++) { const t = zx[j] - s.z[j]; dd += t * t; } return { i, d: Math.sqrt(dd), label: s.label }; });
+      dist.sort((a, b) => a.d - b.d);
+      const nn = dist.slice(0, kk), w = {};
+      for (const q of nn) w[q.label] = (w[q.label] || 0) + 1 / (q.d + 1e-6);
+      const tot = Object.values(w).reduce((a, b) => a + b, 0), probs = {};
+      for (const t of TYPES) probs[t] = (w[t] || 0) / tot;
+      return { probs, nearest: nn[0].d, neighbors: nn.map((q) => ({ label: q.label, d: q.d })) };
+    }
+    return { predict, mean, size: n, k: kk };
+  }
+  // 8x8 luma thumbnail used to recognise a training image that is the same scene as the input
+  // (the thumbnail is stored as a grey RGB image, so only every third value is read)
+  function sceneSignature(img) {
+    const t = resize(lumaImg(img), 8, 8), out = new Float64Array(64);
+    let m = 0; for (let i = 0; i < 64; i++) m += t.data[i * 3] / 64;
+    let v = 0; for (let i = 0; i < 64; i++) v += (t.data[i * 3] - m) ** 2;
+    const sd = Math.sqrt(v / 64) || 1;
+    for (let i = 0; i < 64; i++) out[i] = (t.data[i * 3] - m) / sd;
+    return out;
+  }
+  function lumaImg(img) { const o = makeImage(img.w, img.h), y = luma(img); for (let i = 0; i < y.length; i++) { o.data[i * 3] = y[i]; o.data[i * 3 + 1] = y[i]; o.data[i * 3 + 2] = y[i]; } return o; }
+  function sceneCorrelation(a, b) { let c = 0; for (let i = 0; i < 64; i++) c += a[i] * b[i]; return c / 64; }
+
+  // Of the dominant colour pairs: those confusable before enhancement (pair ΔE
+  // below 10 under the simulated deficiency), how many become distinguishable
+  // after it ("rescued") and how many distinguishable pairs become confusable
+  // ("lost")
+  function pairRescue(sep) {
+    let confusable = 0, rescued = 0, lost = 0;
+    for (const p of sep.pairs) {
+      if (p.before < 10) { confusable++; if (p.after >= 10) rescued++; } else if (p.after < 10) lost++;
+    }
+    return { confusable, rescued, lost };
+  }
+
+  /* ---------------- enhancement evaluation ---------------- */
+  function mulberry32(a) { return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  // k-means in Lab on a pixel subsample; representatives are the cluster mean RGB colours
+  function dominantColors(img, k = 6) {
+    const n = img.w * img.h, stride = Math.max(1, Math.floor(n / 16384));
+    const px = [], labv = [];
+    for (let i = 0; i < n; i += stride) {
+      const j = i * 3, c = [Math.round(img.data[j] * 255), Math.round(img.data[j + 1] * 255), Math.round(img.data[j + 2] * 255)];
+      px.push(c); labv.push(labOf8(c[0], c[1], c[2]));
+    }
+    const m = px.length, rnd = mulberry32(1234567), kk = Math.min(k, m);
+    const cent = [labv[Math.floor(rnd() * m)].slice()];
+    while (cent.length < kk) { // k-means++ seeding
+      let best = -1, bestD = -1;
+      for (let i = 0; i < m; i++) { let dm = Infinity; for (const c of cent) dm = Math.min(dm, (labv[i][0] - c[0]) ** 2 + (labv[i][1] - c[1]) ** 2 + (labv[i][2] - c[2]) ** 2); if (dm > bestD) { bestD = dm; best = i; } }
+      cent.push(labv[best].slice());
+    }
+    const assign = new Int32Array(m);
+    for (let it = 0; it < 15; it++) {
+      for (let i = 0; i < m; i++) { let bi = 0, bd = Infinity; for (let c = 0; c < kk; c++) { const dd = (labv[i][0] - cent[c][0]) ** 2 + (labv[i][1] - cent[c][1]) ** 2 + (labv[i][2] - cent[c][2]) ** 2; if (dd < bd) { bd = dd; bi = c; } } assign[i] = bi; }
+      const sum = cent.map(() => [0, 0, 0, 0]);
+      for (let i = 0; i < m; i++) { const s = sum[assign[i]]; s[0] += labv[i][0]; s[1] += labv[i][1]; s[2] += labv[i][2]; s[3]++; }
+      for (let c = 0; c < kk; c++) if (sum[c][3]) for (let j = 0; j < 3; j++) cent[c][j] = sum[c][j] / sum[c][3];
+    }
+    const sums = Array.from({ length: kk }, () => [0, 0, 0, 0]);
+    for (let i = 0; i < m; i++) { const s = sums[assign[i]]; s[0] += px[i][0]; s[1] += px[i][1]; s[2] += px[i][2]; s[3]++; }
+    return sums.filter((s) => s[3] > 0).map((s) => [s[0] / s[3] / 255, s[1] / s[3] / 255, s[2] / s[3] / 255, s[3] / m]);
+  }
+  // Colour-pair separability under the simulated deficiency, before and after daltonization
+  function separability(img, type, strength = 1, k = 6) {
+    const cols = dominantColors(img, k), pairs = [];
+    for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) {
+      const a = pixel(cols[i][0], cols[i][1], cols[i][2]), b = pixel(cols[j][0], cols[j][1], cols[j][2]);
+      const orig = colorDE(a, b);
+      if (orig < 20) continue; // not distinguishable in the original either
+      const da = daltonize(a, type, strength), db = daltonize(b, type, strength);
+      pairs.push({ a: cols[i], b: cols[j], orig, before: colorDE(simulate(a, type), simulate(b, type)), after: colorDE(simulate(da, type), simulate(db, type)) });
+    }
+    const mean = (f) => (pairs.length ? pairs.reduce((s, p) => s + f(p), 0) / pairs.length : NaN);
+    return { colors: cols, pairs, meanBefore: mean((p) => p.before), meanAfter: mean((p) => p.after),
+             minBefore: pairs.length ? Math.min(...pairs.map((p) => p.before)) : NaN, minAfter: pairs.length ? Math.min(...pairs.map((p) => p.after)) : NaN,
+             okBefore: pairs.filter((p) => p.before >= 10).length, okAfter: pairs.filter((p) => p.after >= 10).length };
+  }
+  // Chromatic edge energy: mean gradient magnitude of the a*/b* channels
+  function chromEdge(labArr, w, h) {
+    if (w < 3 || h < 3) return NaN;
+    let s = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = (y * w + x) * 3, l = i - 3, r = i + 3, u = i - w * 3, dn = i + w * 3;
+      for (let c = 1; c <= 2; c++) { const gx = labArr[r + c] - labArr[l + c], gy = labArr[dn + c] - labArr[u + c]; s += Math.sqrt(gx * gx + gy * gy); }
+    }
+    return s / (2 * (w - 2) * (h - 2));
+  }
+  // Relative confidence from distance scores (inverse distance, lower distance = higher confidence)
+  function confidenceFromDistances(d) {
+    const w = d.map((v) => 1 / (v + 0.5)), t = w.reduce((a, b) => a + b, 0);
+    return w.map((v) => v / t);
+  }
+  // Match-quality label from the best mean dE (transparency for two-image identification)
+  function matchQuality(de) { return de < 3 ? 'very close match' : de < 8 ? 'close match' : de < 15 ? 'weak match' : 'no match'; }
+
+  return { TYPES, TYPE_LABEL, TYPE_SHORT, SIM, CORR, makeImage, fromRGBA, fromRGB, toRGBA, toUint8, toInt, fromInts, pixel,
+    simulate, errorSignal, daltonize, lab, labOf8, deltaE, deltaEStats, colorDE,
+    mse, psnr, luma, ssim, channelHistogram, pearson, histCorrelation, compareImages, resize, fitMax,
+    FEATURE_NAMES, extractFeatures, trainKNN, sceneSignature, sceneCorrelation,
+    dominantColors, separability, chromEdge, pairRescue, boxBlur, confidenceFromDistances, matchQuality, mulberry32 };
+})();
+if (typeof module !== 'undefined' && module.exports) module.exports = CVD;
+
+/* --------------------------------------------------------------------------
+   Built-in sample images. All of them are drawn procedurally on a canvas, so
+   the page needs no external image files and every picture is original work.
+   -------------------------------------------------------------------------- */
+const SAMPLES = (() => {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const W = 640, H = 480;
+  function rr(ctx, x, y, w, h, r) { // rounded rectangle path
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+  const rgb = (c, j = 0, rnd = Math.random) => `rgb(${c[0] + Math.round((rnd() - 0.5) * j)},${c[1] + Math.round((rnd() - 0.5) * j)},${c[2] + Math.round((rnd() - 0.5) * j)})`;
+
+  // Ishihara-style pseudoisochromatic plate (generated): "74" in red-orange on ochre.
+  // The two colours are about 50 dE apart for normal vision but collapse to
+  // under 5 dE in the protanopia and deuteranopia simulations.
+  function plate(ctx) {
+    ctx.fillStyle = '#ece4d4'; ctx.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, R = H * 0.46, rnd = CVD.mulberry32(74);
+    const m = document.createElement('canvas'); m.width = W; m.height = H;
+    const mc = m.getContext('2d');
+    mc.font = `900 ${Math.round(H * 0.8)}px Arial, Helvetica, sans-serif`; mc.textAlign = 'center'; mc.textBaseline = 'middle';
+    mc.fillText('74', cx, cy + H * 0.03);
+    const mask = mc.getImageData(0, 0, W, H).data, FIG = [206, 88, 63], BG = [174, 146, 43], dots = [];
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R + 2, 0, TAU); ctx.clip();
+    ctx.fillStyle = '#e3dac6'; ctx.fillRect(0, 0, W, H);
+    for (const [rmin, rmax, tries] of [[13, 17, 2400], [8, 12, 4200], [4.5, 7.5, 8000]]) {
+      for (let t = 0; t < tries; t++) {
+        const ang = rnd() * TAU, rad = Math.sqrt(rnd()) * R, r = rmin + rnd() * (rmax - rmin);
+        const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad;
+        if (rad + r > R - 1) continue;
+        let ok = true;
+        for (const d of dots) { const dx = d[0] - x, dy = d[1] - y; if (dx * dx + dy * dy < (r + d[2] + 1.4) ** 2) { ok = false; break; } }
+        if (!ok) continue;
+        const base = mask[(Math.round(y) * W + Math.round(x)) * 4 + 3] > 100 ? FIG : BG;
+        ctx.fillStyle = rgb(base, 14, rnd); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+        dots.push([x, y, r]);
+      }
+    }
+    ctx.restore();
+  }
+
+  function lamp(ctx, x, y, on, colour) {
+    if (on) { const g = ctx.createRadialGradient(x, y, 4, x, y, 46); g.addColorStop(0, colour); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 46, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, 17, 0, TAU); ctx.fill();
+  }
+  function light(ctx, x, on) {
+    ctx.fillStyle = '#4a4d52'; ctx.fillRect(x - 5, 118, 10, 250);
+    ctx.fillStyle = '#15171a'; rr(ctx, x - 29, 14, 58, 150, 12); ctx.fill();
+    lamp(ctx, x, 41, on === 'red', on === 'red' ? '#e53935' : '#4a1414');
+    lamp(ctx, x, 89, false, '#4a3b10');
+    lamp(ctx, x, 137, on === 'green', on === 'green' ? '#43d17a' : '#12401f');
+  }
+  function car(ctx, x, y, colour) {
+    ctx.fillStyle = `rgb(${colour})`; rr(ctx, x, y + 22, 150, 42, 10); ctx.fill();
+    rr(ctx, x + 28, y - 4, 94, 40, 12); ctx.fill();
+    ctx.fillStyle = '#bcd6ea'; rr(ctx, x + 38, y + 4, 32, 26, 5); ctx.fill(); rr(ctx, x + 80, y + 4, 32, 26, 5); ctx.fill();
+    ctx.fillStyle = '#1c1e21'; for (const dx of [28, 122]) { ctx.beginPath(); ctx.arc(x + dx, y + 66, 16, 0, TAU); ctx.fill(); }
+  }
+  // Two signals, red and green, plus red and green cars: the classic red/green confusion
+  function traffic(ctx) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.6); sky.addColorStop(0, '#86b6e0'); sky.addColorStop(1, '#ecf4fa');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H * 0.62);
+    ctx.fillStyle = '#8f9bb0';
+    for (let i = 0; i < 8; i++) ctx.fillRect(i * 84 - 10, H * 0.62 - (70 + (i * 53) % 90), 64 + (i * 37) % 30, 160);
+    ctx.fillStyle = '#2f7d32'; for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.arc(24 + i * 68, H * 0.59 - (i % 3) * 7, 24 + (i % 4) * 4, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#b9bcc2'; ctx.fillRect(0, H * 0.62, W, H * 0.08);
+    ctx.fillStyle = '#3c4046'; ctx.fillRect(0, H * 0.70, W, H * 0.30);
+    ctx.fillStyle = '#e8e8e8'; for (let x = 20; x < W; x += 120) ctx.fillRect(x, H * 0.90, 64, 7);
+    light(ctx, W * 0.17, 'red'); light(ctx, W * 0.83, 'green');
+    car(ctx, 10, 372, '211,47,47'); car(ctx, 250, 380, '46,125,50'); car(ctx, 470, 372, '25,78,132');
+  }
+
+  const SERIES = [['North', '#d62728'], ['South', '#2ca02c'], ['East', '#1f77b4']];
+  function chart(ctx) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#111'; ctx.font = '700 20px Arial, Helvetica, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Quarterly revenue by region (M$)', W / 2, 34);
+    const x0 = 64, x1 = W - 24, y0 = 76, y1 = H - 64, top = 100;
+    ctx.strokeStyle = '#e3e3e3'; ctx.lineWidth = 1; ctx.font = '13px Arial, Helvetica, sans-serif';
+    for (let v = 0; v <= top; v += 25) {
+      const y = y1 - (y1 - y0) * v / top; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+      ctx.fillStyle = '#444'; ctx.textAlign = 'right'; ctx.fillText(String(v), x0 - 8, y + 4);
+    }
+    ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x0, y0 - 6); ctx.lineTo(x0, y1); ctx.lineTo(x1, y1); ctx.stroke();
+    const data = [[52, 31, 44], [61, 40, 39], [47, 55, 58], [70, 49, 62]], gw = (x1 - x0) / 4, bw = (gw - 44) / 3;
+    for (let q = 0; q < 4; q++) for (let s = 0; s < 3; s++) {
+      const v = data[q][s], x = x0 + 18 + q * gw + s * (bw + 4), hgt = (y1 - y0) * v / top;
+      ctx.fillStyle = SERIES[s][1]; ctx.fillRect(x, y1 - hgt, bw, hgt);
+    }
+    ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.font = '600 15px Arial, Helvetica, sans-serif';
+    for (let q = 0; q < 4; q++) ctx.fillText('Q' + (q + 1), x0 + gw * (q + 0.5), y1 + 22);
+    for (let s = 0; s < 3; s++) { ctx.fillStyle = SERIES[s][1]; ctx.fillRect(x1 - 200 + s * 70 - 6, 48, 14, 14); ctx.fillStyle = '#222'; ctx.textAlign = 'left'; ctx.fillText(SERIES[s][0], x1 - 200 + s * 70 + 12, 60); }
+  }
+
+  function pie(ctx) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#111'; ctx.font = '700 20px Arial, Helvetica, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Market share by product line', W / 2, 34);
+    const slices = [['Alpha', 0.32, '#d62728'], ['Beta', 0.27, '#2ca02c'], ['Gamma', 0.2, '#ff7f0e'], ['Delta', 0.13, '#1f77b4'], ['Epsilon', 0.08, '#9467bd']];
+    let a = -Math.PI / 2;
+    for (const s of slices) { const end = a + s[1] * TAU; ctx.fillStyle = s[2]; ctx.beginPath(); ctx.moveTo(230, 270); ctx.arc(230, 270, 150, a, end); ctx.closePath(); ctx.fill(); a = end; }
+    ctx.font = '600 17px Arial, Helvetica, sans-serif'; ctx.textAlign = 'left';
+    slices.forEach((s, i) => { const y = 120 + i * 52; ctx.fillStyle = s[2]; ctx.fillRect(440, y, 20, 20); ctx.fillStyle = '#111'; ctx.fillText(`${s[0]}  ${Math.round(s[1] * 100)}%`, 470, y + 16); });
+  }
+
+  function fruit(ctx) {
+    const wall = ctx.createLinearGradient(0, 0, 0, H); wall.addColorStop(0, '#f3e6cf'); wall.addColorStop(1, '#d6c4a3'); ctx.fillStyle = wall; ctx.fillRect(0, 0, W, H);
+    const wood = ctx.createLinearGradient(0, H * 0.5, 0, H); wood.addColorStop(0, '#9a6631'); wood.addColorStop(1, '#6b4423'); ctx.fillStyle = wood; ctx.fillRect(0, H * 0.52, W, H * 0.48);
+    ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 2; for (let y = H * 0.56; y < H; y += 22) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    // bowl
+    ctx.fillStyle = '#2456a4'; ctx.beginPath(); ctx.ellipse(250, 372, 150, 62, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = '#3a6fc4'; ctx.beginPath(); ctx.ellipse(250, 372, 150, 36, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#16386e'; ctx.beginPath(); ctx.ellipse(250, 372, 128, 26, 0, 0, TAU); ctx.fill();
+    // bananas
+    ctx.strokeStyle = '#f2c230'; ctx.lineWidth = 24; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(360, 420); ctx.quadraticCurveTo(440, 300, 560, 392); ctx.stroke();
+    ctx.strokeStyle = '#e0ac12'; ctx.beginPath(); ctx.moveTo(380, 440); ctx.quadraticCurveTo(470, 330, 600, 410); ctx.stroke();
+    ctx.strokeStyle = '#5a3a12'; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(360, 420); ctx.lineTo(354, 428); ctx.stroke(); ctx.beginPath(); ctx.moveTo(560, 392); ctx.lineTo(566, 384); ctx.stroke();
+    // apples
+    for (const [x, y] of [[90, 392], [190, 402], [430, 428]]) {
+      const g = ctx.createRadialGradient(x - 14, y - 16, 8, x, y, 52); g.addColorStop(0, '#ff6d5a'); g.addColorStop(0.6, '#d62828'); g.addColorStop(1, '#7a0000');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 50, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#4a2a08'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y - 48); ctx.lineTo(x + 6, y - 66); ctx.stroke();
+    }
+    // limes
+    for (const [x, y] of [[300, 438], [506, 430]]) { const g = ctx.createRadialGradient(x - 6, y - 6, 4, x, y, 40); g.addColorStop(0, '#c6ee6a'); g.addColorStop(1, '#2e7d32'); ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, 42, 32, 0.2, 0, TAU); ctx.fill(); }
+    // grapes
+    ctx.fillStyle = '#6a1b9a'; for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - (r === 3); i++) { ctx.beginPath(); ctx.arc(560 + i * 22 + r * 11, 120 + r * 20, 14, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#9b4dca'; for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - (r === 3); i++) { ctx.beginPath(); ctx.arc(554 + i * 22 + r * 11, 114 + r * 20, 5, 0, TAU); ctx.fill(); }
+  }
+
+  const LINES = [['Line A', '#d62728', [[-20, 420], [150, 330], [330, 300], [520, 120], [660, 90]]],
+                 ['Line B', '#2ca02c', [[-20, 90], [170, 150], [380, 140], [660, 330]]],
+                 ['Line C', '#1f77b4', [[120, -20], [210, 170], [430, 320], [520, 500]]],
+                 ['Line D', '#ff7f0e', [[-20, 250], [220, 270], [470, 240], [660, 200]]]];
+  function map(ctx) {
+    ctx.fillStyle = '#f4f1ea'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#a8d3e8'; ctx.lineWidth = 30; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-20, 480); ctx.bezierCurveTo(160, 300, 420, 460, 660, 250); ctx.stroke();
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const l of LINES) { ctx.strokeStyle = l[1]; ctx.lineWidth = 13; ctx.beginPath(); ctx.moveTo(l[2][0][0], l[2][0][1]); for (let i = 1; i < l[2].length; i++) { const [x0, y0] = l[2][i - 1], [x1, y1] = l[2][i], mx = (x0 + x1) / 2, my = (y0 + y1) / 2; ctx.quadraticCurveTo(x0 + (mx - x0) * 0.5, y0 + (my - y0) * 0.5, mx, my); ctx.quadraticCurveTo(mx + (x1 - mx) * 0.5, my + (y1 - my) * 0.5, x1, y1); } ctx.stroke(); }
+    for (const l of LINES) { ctx.fillStyle = '#fff'; ctx.strokeStyle = l[1]; ctx.lineWidth = 5; for (let i = 1; i < l[2].length - 1; i++) { ctx.beginPath(); ctx.arc(l[2][i][0], l[2][i][1], 8, 0, TAU); ctx.fill(); ctx.stroke(); } }
+    ctx.fillStyle = '#222'; for (const [x, y] of [[295, 142], [385, 285]]) { ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#111'; ctx.font = '700 17px Arial, Helvetica, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    LINES.forEach((l, i) => { ctx.fillStyle = l[1]; ctx.fillRect(28, 40 + i * 28, 30, 9); ctx.fillStyle = '#111'; ctx.fillText(l[0], 68, 45 + i * 28); });
+  }
+
+  function heat(ctx) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#111'; ctx.font = '700 18px Arial, Helvetica, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText('Sensor grid: deviation from target (\u00b0C)', 20, 28);
+    const cols = 10, rows = 6, cw = 48, ch = 52, x0 = 58, y0 = 48, rnd = CVD.mulberry32(9);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const v = Math.sin(c / 1.7) * Math.cos(r / 1.3) + (rnd() - 0.5) * 0.5, t = Math.max(-1, Math.min(1, v));
+      ctx.fillStyle = t < 0 ? `rgb(${Math.round(44 + (255 - 44) * (1 + t))},${Math.round(160 + (215 - 160) * (1 + t))},${Math.round(44 + 0 * (1 + t))})` : `rgb(${Math.round(255 - (255 - 214) * t)},${Math.round(215 - (215 - 39) * t)},${Math.round(0 + 0 * t)})`;
+      ctx.fillRect(x0 + c * cw, y0 + r * ch, cw - 3, ch - 3);
+    }
+    ctx.fillStyle = '#333'; ctx.font = '13px Arial, Helvetica, sans-serif'; ctx.textAlign = 'right';
+    for (let r = 0; r < rows; r++) ctx.fillText('R' + (r + 1), x0 - 8, y0 + r * ch + 32);
+    ctx.textAlign = 'center'; for (let c = 0; c < cols; c++) ctx.fillText('C' + (c + 1), x0 + c * cw + 22, y0 + rows * ch + 20);
+    for (let i = 0; i < 90; i++) { const t = i / 89; ctx.fillStyle = `rgb(${Math.round(255 - 41 * t)},${Math.round(215 - 176 * t)},${Math.round(39 * t)})`; ctx.fillRect(380 + i * 2.4, 400, 2.6, 14); }
+    ctx.fillStyle = '#222'; ctx.font = '12px Arial, Helvetica, sans-serif'; ctx.textAlign = 'left'; ctx.fillText('\u2212 5 \u00b0C', 380, 430); ctx.textAlign = 'right'; ctx.fillText('+ 5 \u00b0C', 596, 430);
+  }
+
+  const NAMED = [['Red', 214, 39, 40], ['Green', 44, 160, 44], ['Blue', 31, 119, 180], ['Orange', 255, 127, 14], ['Purple', 148, 103, 189],
+                 ['Brown', 140, 86, 75], ['Pink', 227, 119, 194], ['Olive', 188, 189, 34], ['Cyan', 23, 190, 207], ['Navy', 31, 31, 115],
+                 ['Maroon', 139, 0, 0], ['Lime', 124, 252, 0], ['Magenta', 255, 0, 255], ['Teal', 0, 128, 128], ['Beige', 245, 222, 179],
+                 ['Gold', 255, 195, 0], ['Salmon', 250, 128, 114], ['Sky', 135, 206, 235], ['Violet', 238, 130, 238], ['Crimson', 220, 20, 60]];
+  function palette(ctx) {
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    const cw = W / 5, chh = H / 4;
+    NAMED.forEach((c, i) => {
+      const x = (i % 5) * cw, y = Math.floor(i / 5) * chh;
+      ctx.fillStyle = `rgb(${c[1]},${c[2]},${c[3]})`; ctx.fillRect(x, y, cw - 6, chh - 6);
+      ctx.fillStyle = (0.299 * c[1] + 0.587 * c[2] + 0.114 * c[3]) * 0.4 > 128 ? '#111' : '#fff';
+      ctx.font = '600 16px Arial, Helvetica, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+      ctx.fillText(c[0], x + cw / 2 - 3, y + chh / 2 + 6);
+    });
+  }
+
+  const DEFS = [
+    { id: 'plate', name: 'Plate "74"', caption: 'Ishihara-style plate (generated)', draw: plate },
+    { id: 'traffic', name: 'Traffic lights', caption: 'Signals, cars, trees', draw: traffic },
+    { id: 'chart', name: 'Bar chart', caption: 'Grouped bars and legend', draw: chart },
+    { id: 'pie', name: 'Pie chart', caption: 'Five coloured slices', draw: pie },
+    { id: 'fruit', name: 'Fruit still life', caption: 'Photo-style illustration', draw: fruit },
+    { id: 'map', name: 'Transit map', caption: 'Coloured route lines', draw: map },
+    { id: 'heatmap', name: 'Heat map', caption: 'Red-green diverging colours', draw: heat },
+    { id: 'palette', name: 'Named colours', caption: 'Twenty colour swatches', draw: palette },
+  ];
+  const cache = new Map();
+  function canvas(id) {
+    if (!cache.has(id)) { const c = document.createElement('canvas'); c.width = W; c.height = H; DEFS.find((d) => d.id === id).draw(c.getContext('2d')); cache.set(id, c); }
+    return cache.get(id);
+  }
+  return { DEFS, W, H, canvas };
+})();
+
+/* ==========================================================================
+   Page logic, part 1: state, image loading, identification and shared helpers.
+   Part 2 (views.js) renders pipeline stages 1-5, part 3 (evaluate.js) stage 6.
+   ========================================================================== */
+const APP = (() => {
+  'use strict';
+  const T = CVD.TYPES, L = CVD.TYPE_LABEL;
+  const MAX_SIDE = 1024;      // loaded images are reduced to this longest side
+  const ANALYSIS_SIDE = 256;  // identification metrics are computed at this size
+  const EVAL_SIDE = 256;      // enhancement evaluation (colour pairs, edges)
+  const TRAIN_SIDE = 128;     // training images for the single-image classifier
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmt = {
+    num: (x, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : '–'),
+    pct: (x, d = 0) => (Number.isFinite(x) ? (100 * x).toFixed(d) + '%' : '–'),
+    dE: (x) => (Number.isFinite(x) ? x.toFixed(1) : '–'),
+  };
+  const state = {
+    original: null,      // { img, canvas, name, source, w0, h0 }
+    deficient: null,
+    defType: 'auto',     // auto | protanopia | deuteranopia | tritanopia
+    strength: 1,
+    mode: 'two',         // two | single
+    view: 'simulate',
+    simType: 'protanopia',   // type shown in the Simulate tab
+    diffType: 'protanopia',  // type shown in the Colour difference tab
+    result: null,        // identification result
+    evalResult: null,
+  };
+
+  /* ---------------- small helpers ---------------- */
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const canvasOf = (img) => {
+    const c = document.createElement('canvas'); c.width = img.w; c.height = img.h;
+    c.getContext('2d').putImageData(new ImageData(CVD.toRGBA(img), img.w, img.h), 0, 0);
+    return c;
+  };
+  const simCache = new WeakMap();
+  function simOf(img, type) {
+    let m = simCache.get(img);
+    if (!m) { m = {}; simCache.set(img, m); }
+    if (!m[type]) m[type] = CVD.simulate(img, type);
+    return m[type];
+  }
+  function fileName(item, suffix) {
+    const base = String(item && item.name ? item.name : 'image').replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'image';
+    return base + '_' + suffix + '.png';
+  }
+  const argmin = (o) => T.reduce((a, b) => (o[b] < o[a] ? b : a));
+  const argmax = (o) => T.reduce((a, b) => (o[b] > o[a] ? b : a));
+
+  /* ---------------- image loading ---------------- */
+  function loadImageFile(file) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file), im = new Image();
+      im.onload = () => { URL.revokeObjectURL(url); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('decode')); };
+      im.src = url;
+    });
+  }
+  // Any bitmap source (Image, canvas) -> engine image at working resolution
+  function imageToEngine(source, name, sourceId) {
+    const w0 = source.naturalWidth || source.width, h0 = source.naturalHeight || source.height;
+    const s = MAX_SIDE / Math.max(w0, h0), w = s < 1 ? Math.max(1, Math.round(w0 * s)) : w0, h = s < 1 ? Math.max(1, Math.round(h0 * s)) : h0;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); // transparent pixels become white
+    ctx.drawImage(source, 0, 0, w, h);
+    const img = CVD.fromRGBA(ctx.getImageData(0, 0, w, h).data, w, h);
+    return { img, canvas: canvasOf(img), name, source: sourceId, w0, h0 };
+  }
+  async function loadFile(file, kind) {
+    if (!file) return;
+    if (!/^image\//.test(file.type) && !/\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(file.name)) { status('That file is not an image (PNG, JPEG or WebP).'); return; }
+    status('Loading image…');
+    try {
+      const src = await loadImageFile(file);
+      if (!src.naturalWidth) throw new Error('empty');
+      setItem(kind, imageToEngine(src, file.name, 'upload'));
+    } catch (e) { status('Could not decode that image. Try a PNG, JPEG or WebP file.'); }
+  }
+  function loadSample(id) {
+    const def = SAMPLES.DEFS.find((d) => d.id === id);
+    setItem('original', imageToEngine(SAMPLES.canvas(id), def.name + ' (sample)', 'sample:' + id));
+  }
+  // A simulated image used as the deficient image (demo of the identification)
+  function setDeficientImage(img, name, sourceId) {
+    setItem('deficient', { img, canvas: canvasOf(img), name, source: sourceId || 'simulated', w0: img.w, h0: img.h });
+  }
+
+  const slotHint = {};
+  function paintSlots() {
+    for (const kind of ['original', 'deficient']) {
+      const slot = $('#slot-' + kind), item = state[kind];
+      if (!(kind in slotHint)) slotHint[kind] = slot.innerHTML;
+      slot.innerHTML = '';
+      if (!item) { slot.innerHTML = slotHint[kind]; $('#meta-' + kind).textContent = ''; continue; }
+      const c = document.createElement('canvas');
+      const sc = Math.min(1, 320 / item.img.w, 240 / item.img.h);
+      c.width = Math.max(1, Math.round(item.img.w * sc)); c.height = Math.max(1, Math.round(item.img.h * sc));
+      c.getContext('2d').drawImage(item.canvas, 0, 0, c.width, c.height);
+      slot.append(c);
+      const scaled = item.img.w !== item.w0 || item.img.h !== item.h0;
+      $('#meta-' + kind).textContent = `${item.name} · ${item.w0}×${item.h0}` + (scaled ? ` · analysed at ${item.img.w}×${item.img.h}` : '') + ' · click to replace';
+    }
+    for (const kind of ['original', 'deficient']) $('#btn-clear-' + kind).disabled = !state[kind];
+    document.querySelectorAll('#samples button').forEach((b, i) => b.setAttribute('aria-pressed', String(!!state.original && state.original.source === 'sample:' + SAMPLES.DEFS[i].id)));
+  }
+  function setItem(kind, item) {
+    state[kind] = item;
+    refresh();
+  }
+
+  /* ---------------- identification ---------------- */
+  // Two-image mode: compare the deficient image with the three simulations of the original
+  function twoImageResult(ref, cand) {
+    const a = CVD.fitMax(ref, ANALYSIS_SIDE), b = CVD.resize(cand, a.w, a.h);
+    const scores = {};
+    for (const t of T) scores[t] = CVD.compareImages(b, simOf(a, t));
+    const de = {}; T.forEach((t) => { de[t] = scores[t].dE.mean; });
+    const pred = argmin(de), arr = CVD.confidenceFromDistances(T.map((t) => de[t])), probs = {};
+    T.forEach((t, i) => { probs[t] = arr[i]; });
+    const by = {};
+    by['Mean ΔE (lowest)'] = argmin(Object.fromEntries(T.map((t) => [t, scores[t].dE.mean])));
+    by['MSE (lowest)'] = argmin(Object.fromEntries(T.map((t) => [t, scores[t].mse])));
+    by['PSNR (highest)'] = argmax(Object.fromEntries(T.map((t) => [t, scores[t].psnr])));
+    by['SSIM (highest)'] = argmax(Object.fromEntries(T.map((t) => [t, scores[t].ssim])));
+    by['Histogram correlation (highest)'] = argmax(Object.fromEntries(T.map((t) => [t, scores[t].histCorr])));
+    const agree = Object.values(by).filter((t) => t === pred).length;
+    return { kind: 'two', pred, probs, scores, by, agree, quality: CVD.matchQuality(de[pred]) };
+  }
+  // Training set for the single-image classifier: the built-in samples, colour
+  // scrambled in a few ways, each simulated for the three deficiencies.
+  let trainCache = null;
+  function trainingSamples() {
+    if (trainCache) return trainCache;
+    const out = [], perms = [[0, 1, 2], [2, 1, 0], [1, 0, 2]], gains = [0.85, 1, 1.15];
+    for (const def of SAMPLES.DEFS) {
+      const c = SAMPLES.canvas(def.id), ctx = c.getContext('2d');
+      const base = CVD.fitMax(CVD.fromRGBA(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height), TRAIN_SIDE);
+      const sig = CVD.sceneSignature(base);
+      perms.forEach((perm, pi) => {
+        for (const g of gains) {
+          const v = CVD.makeImage(base.w, base.h);
+          for (let i = 0; i < v.data.length; i += 3) for (let ch = 0; ch < 3; ch++) {
+            let x = base.data[i + perm[ch]];
+            if (pi === 2) x = 1 - x;
+            v.data[i + ch] = Math.min(1, x * g);
+          }
+          for (const t of T) out.push({ x: CVD.extractFeatures(CVD.simulate(v, t)), label: t, sig, source: def.id });
+        }
+      });
+    }
+    trainCache = out;
+    return out;
+  }
+  // Single-image mode: nearest-neighbour on 17 colour features. Training images
+  // that show the same scene as the query are left out (no self-match).
+  function singleImageResult(img, note) {
+    const q = CVD.fitMax(img, ANALYSIS_SIDE), x = CVD.extractFeatures(q), sig = CVD.sceneSignature(q);
+    const all = trainingSamples(), kept = all.filter((s) => CVD.sceneCorrelation(s.sig, sig) <= 0.9);
+    const model = CVD.trainKNN(kept), p = model.predict(x);
+    const pred = argmax(p.probs);
+    return { kind: 'single', pred, probs: p.probs, neighbors: p.neighbors, features: Array.from(x), nTrain: kept.length, nExcluded: all.length - kept.length, note: note || 'single' };
+  }
+  function computeResult() {
+    const o = state.original, d = state.deficient;
+    if (!d) return null;
+    if (state.mode === 'two' && o) return twoImageResult(o.img, d.img);
+    return singleImageResult(d.img, state.mode === 'two' ? 'no-original' : 'single');
+  }
+  // Deficiency the daltonization targets: the selection, else the identification, else deuteranopia
+  function effectiveType() {
+    if (state.defType !== 'auto') return { type: state.defType, origin: 'selected' };
+    if (state.result) return { type: state.result.pred, origin: state.result.kind === 'two' ? 'identified from two images' : 'estimated from one image' };
+    return { type: 'deuteranopia', origin: 'default (most common deficiency; no identification available)' };
+  }
+
+  /* ---------------- rendering hooks, tabs, status ---------------- */
+  let renderViewFn = () => {};
+  const status = (msg) => { $('#status').textContent = msg; };
+  function renderView(view) { renderViewFn(view || state.view); }
+  function refresh() {
+    state.result = computeResult();
+    const r = state.result;
+    status(r ? `Identification: ${L[r.pred]} · confidence ${(100 * r.probs[r.pred]).toFixed(0)}% (${r.kind === 'two' ? 'two images' : 'single image, estimate'})` + (r.note === 'no-original' ? ' · add the original for the recommended two-image mode' : '') : '');
+    paintSlots();
+    renderView();
+  }
+  function setView(name) {
+    state.view = name;
+    document.querySelectorAll('.tabs [role="tab"]').forEach((tab) => {
+      const on = tab.dataset.view === name;
+      tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'view-' + name; });
+    renderView(name);
+  }
+
+  /* ---------------- downloads and lightbox ---------------- */
+  function saveBlob(blob, name) {
+    const a = document.createElement('a'), url = URL.createObjectURL(blob);
+    a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+  function downloadCanvas(canvas, name) { canvas.toBlob((b) => { if (b) saveBlob(b, name); }, 'image/png'); }
+  function downloadText(text, name, type) { saveBlob(new Blob([text], { type: type || 'text/plain;charset=utf-8' }), name); }
+  let lbFile = null;
+  function openLightbox(canvas, title, file) {
+    const dlg = $('#lightbox'), stage = $('#lb-stage');
+    stage.innerHTML = ''; stage.classList.remove('zoom');
+    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+    c.getContext('2d').drawImage(canvas, 0, 0);
+    stage.append(c);
+    $('#lb-title').textContent = title; $('#lb-zoom').textContent = 'Zoom 1:1';
+    lbFile = file || null;
+    $('#lb-download').disabled = !lbFile;
+    if (!dlg.open) dlg.showModal();
+  }
+
+  /* ---------------- method tables ---------------- */
+  function buildMethodTables() {
+    $('#tbl-matrices').innerHTML = '<thead><tr><th>Deficiency</th><th>R′ =</th><th>G′ =</th><th>B′ =</th></tr></thead><tbody>' + T.map((t) => {
+      const m = CVD.SIM[t], row = (i) => [0, 1, 2].map((j) => `${m[i * 3 + j].toFixed(3)}·${'RGB'[j]}`).join(' + ');
+      return `<tr><td>${L[t]}</td><td>${row(0)}</td><td>${row(1)}</td><td>${row(2)}</td></tr>`;
+    }).join('') + '</tbody>';
+    $('#tbl-corr').innerHTML = '<thead><tr><th>Deficiency</th><th>R″ =</th><th>G″ =</th><th>B″ =</th></tr></thead><tbody>' + T.map((t) => {
+      const m = CVD.CORR[t], row = (i) => [0, 1, 2].map((j) => `${m[i * 3 + j].toFixed(3)}·${'eRGB'[j]}`).join(' + ');
+      return `<tr><td>${L[t]}</td><td>R + s·(${row(0)})</td><td>G + s·(${row(1)})</td><td>B + s·(${row(2)})</td></tr>`;
+    }).join('') + '</tbody>';
+  }
+
+  /* ---------------- wiring ---------------- */
+  function init() {
+    for (const kind of ['original', 'deficient']) {
+      const slot = $('#slot-' + kind), input = $('#file-' + kind);
+      slot.addEventListener('click', () => input.click());
+      slot.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+      for (const ev of ['dragover', 'dragenter']) slot.addEventListener(ev, (e) => { e.preventDefault(); slot.classList.add('dragover'); });
+      for (const ev of ['dragleave', 'drop']) slot.addEventListener(ev, (e) => { e.preventDefault(); slot.classList.remove('dragover'); });
+      slot.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) loadFile(f, kind); });
+      $('#btn-upload-' + kind).addEventListener('click', () => input.click());
+      $('#btn-clear-' + kind).addEventListener('click', () => setItem(kind, null));
+      input.addEventListener('change', () => { if (input.files[0]) loadFile(input.files[0], kind); input.value = ''; });
+    }
+    const grid = $('#samples');
+    SAMPLES.DEFS.forEach((def) => {
+      const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.title = def.caption;
+      const c = document.createElement('canvas'); c.width = 160; c.height = 120;
+      c.getContext('2d').drawImage(SAMPLES.canvas(def.id), 0, 0, 160, 120);
+      const cap = document.createElement('span'); cap.className = 'cap'; cap.textContent = def.name;
+      b.append(c, cap); b.addEventListener('click', () => loadSample(def.id));
+      grid.append(b);
+    });
+    $('#sel-deficiency').addEventListener('change', (e) => { state.defType = e.target.value; refresh(); });
+    $('#strength').addEventListener('input', (e) => {
+      state.strength = e.target.value / 100; $('#strength-val').textContent = e.target.value + '%';
+      renderView();
+    });
+    $('#sel-identify-mode').addEventListener('change', (e) => { state.mode = e.target.value; refresh(); });
+
+    const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
+    tabs.forEach((tab) => tab.addEventListener('click', () => setView(tab.dataset.view)));
+    $('.tabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      next.focus(); setView(next.dataset.view);
+    });
+
+    $('#btn-method').addEventListener('click', () => {
+      const d = $('#method'); d.open = true;
+      d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    });
+
+    const dlg = $('#lightbox');
+    $('#lb-close').addEventListener('click', () => dlg.close());
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    $('#lb-zoom').addEventListener('click', (e) => {
+      const stage = $('#lb-stage'), zoom = stage.classList.toggle('zoom');
+      e.target.textContent = zoom ? 'Fit to screen' : 'Zoom 1:1';
+    });
+    $('#lb-download').addEventListener('click', () => {
+      const c = $('#lb-stage canvas');
+      if (c && lbFile) downloadCanvas(c, lbFile);
+    });
+    buildMethodTables();
+    loadSample('plate'); // start with a ready-made example
+  }
+  document.addEventListener('DOMContentLoaded', init);
+
+  return { state, T, L, esc, fmt, tick, canvasOf, simOf, fileName, EVAL_SIDE, ANALYSIS_SIDE,
+    setRenderer: (f) => { renderViewFn = f; }, setView, refresh, renderView, status, effectiveType, loadSample,
+    twoImageResult, singleImageResult, trainingSamples, setDeficientImage,
+    saveBlob, downloadCanvas, downloadText, openLightbox };
+})();
+
+/* ==========================================================================
+   Page logic, part 2: the interactive pipeline stages 1-5.
+   ========================================================================== */
+(() => {
+  'use strict';
+  const A = APP, C = CVD, T = C.TYPES, L = C.TYPE_LABEL;
+  const $ = (s, r = document) => r.querySelector(s);
+  const VIEWS = {};
+  ['simulate', 'identify', 'diff', 'daltonize', 'compare', 'evaluate'].forEach((v) => { VIEWS[v] = $('#view-' + v); });
+  let token = 0; // a newer render invalidates an older, still running one
+
+  function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+  // several sibling nodes at once (h() keeps only the first element of its template)
+  function hs(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); const f = document.createDocumentFragment(); f.append(...t.content.childNodes); return f; }
+  const num = A.fmt.num, pct = A.fmt.pct;
+  const lower = (t) => L[t].toLowerCase();
+
+  /* ---------------- building blocks ---------------- */
+  function emptyBox(html, ...nodes) {
+    const box = h(`<div class="empty">${html}</div>`);
+    box.append(...nodes);
+    return box;
+  }
+  function noOriginal() {
+    const row = h('<div class="btn-row" style="justify-content:center;margin-top:10px"></div>');
+    for (const id of ['plate', 'traffic', 'chart', 'fruit']) {
+      const def = SAMPLES.DEFS.find((d) => d.id === id);
+      const b = h(`<button class="btn btn--sm" type="button">${def.name}</button>`);
+      b.addEventListener('click', () => A.loadSample(id));
+      row.append(b);
+    }
+    return emptyBox('<p><strong>No original image yet.</strong><br>Upload one in step 1 or start from a sample:</p>', row);
+  }
+  // Picture tile: title bar, clickable canvas, caption
+  function tile(o) {
+    const e = h(`<div class="tile${o.best ? ' tile--best' : ''}"><div class="tile__bar"><b>${A.esc(o.title)}</b>${o.badge ? `<span class="badge ${o.badgeCls || ''}">${A.esc(o.badge)}</span>` : ''}</div></div>`);
+    const c = A.canvasOf(o.img);
+    c.addEventListener('click', () => A.openLightbox(c, o.title, o.file || null));
+    e.append(c, h(`<div class="cap">${o.cap}</div>`));
+    return e;
+  }
+  function typeSegmented(current, label, onPick) {
+    const seg = h(`<div class="segmented segmented--type" role="group" aria-label="${A.esc(label)}">${T.map((t) => `<button type="button" aria-pressed="${t === current}">${L[t]}</button>`).join('')}</div>`);
+    const btns = [...seg.querySelectorAll('button')];
+    btns.forEach((b, i) => b.addEventListener('click', () => onPick(T[i])));
+    return seg;
+  }
+  function confBars(probs, top) {
+    const box = h('<div class="confbar"></div>');
+    for (const t of T) box.append(h(`<div class="row${t === top ? ' is-top' : ''}"><span>${L[t]}</span><div class="track"><div class="fill" style="width:${(100 * probs[t]).toFixed(1)}%"></div></div><span class="pct">${(100 * probs[t]).toFixed(0)}%</span></div>`));
+    return box;
+  }
+  function metric(k, v, d, cls) { return h(`<div class="metric"><span class="k">${A.esc(k)}</span><span class="v ${cls || ''}">${v}</span>${d ? `<div class="d">${d}</div>` : ''}</div>`); }
+  const arrow = (a, b, up = true) => `<span class="${up ? 'up' : 'down'}">${a} → ${b}</span>`;
+
+  // Draggable divider: left shows image A, right shows image B
+  function wipe(imgA, imgB, labelA, labelB) {
+    const w = imgA.w, hgt = imgA.h;
+    const box = h(`<div class="wipe" tabindex="0" role="slider" aria-label="${A.esc(labelA)} compared with ${A.esc(labelB)}. Arrow keys move the divider." aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+      <div class="wipe__tag" style="left:8px">${A.esc(labelA)}</div><div class="wipe__tag" style="right:8px">${A.esc(labelB)}</div><div class="wipe__line"></div><div class="wipe__knob">\u2194\uFE0E</div></div>`);
+    const c = document.createElement('canvas'); c.width = w; c.height = hgt;
+    box.prepend(c);
+    const ctx = c.getContext('2d'), a = A.canvasOf(imgA), b = A.canvasOf(imgB);
+    const line = box.querySelector('.wipe__line'), knob = box.querySelector('.wipe__knob');
+    let split = 0.5, down = false;
+    const draw = () => {
+      ctx.drawImage(a, 0, 0); ctx.save(); ctx.beginPath(); ctx.rect(split * w, 0, w - split * w, hgt); ctx.clip(); ctx.drawImage(b, 0, 0); ctx.restore();
+      line.style.left = (split * 100) + '%'; knob.style.left = (split * 100) + '%';
+      box.setAttribute('aria-valuenow', String(Math.round(split * 100)));
+    };
+    const move = (e) => { const r = box.getBoundingClientRect(); split = Math.min(0.98, Math.max(0.02, (e.clientX - r.left) / r.width)); draw(); };
+    box.addEventListener('pointerdown', (e) => { down = true; box.setPointerCapture(e.pointerId); move(e); });
+    box.addEventListener('pointermove', (e) => { if (down) move(e); });
+    for (const ev of ['pointerup', 'pointercancel']) box.addEventListener(ev, () => { down = false; });
+    box.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      split = Math.min(0.98, Math.max(0.02, split + (e.key === 'ArrowRight' ? 0.05 : -0.05)));
+      draw();
+    });
+    draw();
+    return box;
+  }
+
+  /* ---------------- colour-difference pictures ---------------- */
+  // Per-pixel dE shown on an inferno-like scale from 0 to maxDE
+  const HEAT = [[0, 0, 0, 4], [0.25, 87, 16, 110], [0.5, 188, 55, 84], [0.75, 249, 142, 9], [1, 249, 251, 21]];
+  function heatColor(t) {
+    for (let i = 1; i < HEAT.length; i++) {
+      if (t <= HEAT[i][0]) {
+        const p = HEAT[i - 1], q = HEAT[i], u = (t - p[0]) / (q[0] - p[0]);
+        return [p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u, p[3] + (q[3] - p[3]) * u];
+      }
+    }
+    return HEAT[HEAT.length - 1].slice(1);
+  }
+  function heatCanvas(imgA, imgB, maxDE) {
+    const st = C.deltaEStats(C.lab(imgA), C.lab(imgB));
+    const c = document.createElement('canvas'); c.width = imgA.w; c.height = imgA.h;
+    const ctx = c.getContext('2d'), out = ctx.createImageData(c.width, c.height), rgb = [0, 0, 0];
+    for (let i = 0; i < st.map.length; i++) {
+      const col = heatColor(Math.min(1, st.map[i] / maxDE));
+      out.data[i * 4] = Math.round(col[0]); out.data[i * 4 + 1] = Math.round(col[1]); out.data[i * 4 + 2] = Math.round(col[2]); out.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(out, 0, 0);
+    return { canvas: c, stats: st };
+  }
+  function scaleBar(maxDE) {
+    const c = document.createElement('canvas'); c.width = 120; c.height = 10; c.className = 'scalebar';
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Colour scale from 0 to ${maxDE} delta E`);
+    const ctx = c.getContext('2d');
+    for (let x = 0; x < 120; x++) { const col = heatColor(x / 119); ctx.fillStyle = `rgb(${Math.round(col[0])},${Math.round(col[1])},${Math.round(col[2])})`; ctx.fillRect(x, 0, 1, 10); }
+    return c;
+  }
+  // E = original - simulated, mid-grey means nothing was lost
+  function errorCanvas(img, type) {
+    const e = C.errorSignal(img, type), c = document.createElement('canvas'); c.width = img.w; c.height = img.h;
+    const ctx = c.getContext('2d'), out = ctx.createImageData(c.width, c.height);
+    for (let i = 0; i < e.data.length; i++) out.data[i] = Math.round((Math.max(-1, Math.min(1, e.data[i])) + 1) * 127.5);
+    for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
+    ctx.putImageData(out, 0, 0);
+    return c;
+  }
+  function histCanvas(map, maxDE) {
+    const W = 480, H = 150, c = document.createElement('canvas'); c.width = W; c.height = H;
+    c.style.width = '100%'; c.style.height = 'auto';
+    const ctx = c.getContext('2d'), bins = new Array(maxDE + 1).fill(0);
+    for (let i = 0; i < map.length; i++) bins[Math.min(maxDE, Math.floor(map[i]))]++;
+    const top = Math.max(...bins) || 1, x0 = 40, y0 = 10, w = W - x0 - 10, hgt = H - y0 - 26, bw = w / bins.length;
+    ctx.fillStyle = '#1d2129'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#2a2f3a'; ctx.lineWidth = 1; ctx.font = '11px system-ui, sans-serif';
+    for (let f = 1; f <= 3; f++) {
+      const y = Math.round(y0 + hgt * (1 - f / 4)) + 0.5;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + w, y); ctx.stroke();
+      ctx.fillStyle = '#a3abb7'; ctx.textAlign = 'right'; ctx.fillText(Math.round(100 * top * f / 4) + '%', x0 - 6, y + 4);
+    }
+    bins.forEach((n, i) => {
+      const hh = hgt * n / top;
+      ctx.fillStyle = i === maxDE ? '#a3abb7' : '#6cb6ff';
+      ctx.fillRect(x0 + i * bw, y0 + hgt - hh, Math.max(1, bw - 0.6), hh);
+    });
+    ctx.fillStyle = '#a3abb7'; ctx.textAlign = 'center';
+    for (let i = 0; i <= maxDE; i += maxDE / 4) ctx.fillText(i === maxDE ? `${i}+` : String(i), x0 + (i + 0.5) * bw, H - 8);
+    return c;
+  }
+  // Uplift report at analysis size: colour pairs, chromatic edge, fidelity
+  function uplift(o, type, s) {
+    const small = C.fitMax(o.img, A.EVAL_SIDE), w = small.w, hgt = small.h;
+    const enh = C.daltonize(small, type, s), labO = C.lab(small);
+    const sep = C.separability(small, type, s), eO = C.chromEdge(labO, w, hgt);
+    const eB = C.chromEdge(C.lab(C.simulate(small, type)), w, hgt) / eO, eA = C.chromEdge(C.lab(C.simulate(enh, type)), w, hgt) / eO;
+    const shift = C.deltaEStats(labO, C.lab(enh), false).mean;
+    return { sep, edgeBefore: eB, edgeAfter: eA, shift };
+  }
+
+  /* ---------------- 1. Simulate ---------------- */
+  function buildSimulate() {
+    const o = A.state.original;
+    if (!o) return noOriginal();
+    const t = A.state.simType, frag = document.createDocumentFragment();
+    frag.append(hs(`<h2>1 · Simulation of the three deficiencies</h2><p class="small muted">The standard matrix of each deficiency is applied to the R, G and B value of every pixel. Drag the divider to compare the original with the simulated view. The three tiles show every simulation with its mean colour difference (ΔE in CIELAB) from the original; click a picture to enlarge and download it.</p>`));
+    frag.append(typeSegmented(t, 'Deficiency shown in the comparison', (type) => { A.state.simType = type; A.renderView(); }));
+    frag.append(wipe(o.img, A.simOf(o.img, t), 'Original', L[t]));
+    frag.append(h('<div class="wipe__legend"><span>Original (left)</span><span>Drag to compare</span><span>Simulated (right)</span></div>'));
+    const grid = h('<div class="tiles"></div>');
+    for (const type of T) {
+      const st = C.deltaEStats(C.lab(o.img), C.lab(A.simOf(o.img, type)), false);
+      grid.append(tile({ title: L[type], img: A.simOf(o.img, type), best: type === t, badge: `mean ΔE ${st.mean.toFixed(1)}`, badgeCls: type === t ? 'badge--best' : '',
+        cap: `The original as seen with ${lower(type)}. 95% of pixels differ by less than ΔE ${st.p95.toFixed(0)}; ${pct(st.frac10)} differ by more than ΔE 10.`, file: A.fileName(o, type) }));
+    }
+    frag.append(grid);
+    return frag;
+  }
+
+  /* ---------------- 2. Identify ---------------- */
+  function scoreTable(r) {
+    // label, accessor, formatter, "higher is better"
+    const cols = [['Mean ΔE', (s) => s.dE.mean, (v) => v.toFixed(2), false], ['MSE', (s) => s.mse, (v) => v.toFixed(1), false], ['PSNR (dB)', (s) => s.psnr, (v) => v.toFixed(1), true],
+      ['SSIM', (s) => s.ssim, num, true], ['Histogram corr.', (s) => s.histCorr, num, true]];
+    const best = cols.map(([, get, , high]) => T.reduce((a, b) => ((high ? get(r.scores[b]) > get(r.scores[a]) : get(r.scores[b]) < get(r.scores[a])) ? b : a)));
+    const wrap = h('<div class="table-wrap"></div>');
+    wrap.innerHTML = `<table><caption class="sr-only">Distance between the deficient image and each simulation; smaller ΔE and MSE, larger PSNR, SSIM and histogram correlation are better</caption>
+      <thead><tr><th>Simulation</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${
+        T.map((t) => `<tr class="${t === r.pred ? 'is-best' : ''}"><td>${L[t]}</td>${cols.map((c, i) => `<td class="${best[i] === t ? 'is-best' : ''}">${c[2](c[1](r.scores[t]))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return { wrap, best, names: cols.map((c) => c[0].toLowerCase()) };
+  }
+  function buildIdentify() {
+    const st = A.state, o = st.original, d = st.deficient, r = st.result;
+    const two = st.mode === 'two';
+    const frag = document.createDocumentFragment();
+    frag.append(hs(`<h2>2 · Deficiency identification</h2><p class="small muted">${two ? 'Two-image mode (recommended): the deficient image is compared with the three simulations of your original image; the smallest mean ΔE wins. The confidence is the inverse-distance share of the three scores.' : 'Single-image mode: 17 colour statistics of the deficient image are classified with a 7-nearest-neighbour model trained on simulated examples. This is a best-effort estimate, not a measurement of your vision.'}</p>`));
+    if (!d) {
+      const box = emptyBox('<p><strong>No deficient image yet.</strong><br>Add an image that was simulated or altered with a colour vision deficiency in step 2.</p>');
+      if (o) {
+        const row = h('<div class="btn-row" style="justify-content:center;margin-top:10px"></div>');
+        for (const t of T) {
+          const b = h(`<button class="btn btn--sm" type="button">${L[t]} simulation</button>`);
+          b.addEventListener('click', () => A.setDeficientImage(A.simOf(o.img, t), `${L[t]} simulation of ${o.name}`, 'demo:' + t));
+          row.append(b);
+        }
+        box.append(h('<p class="small" style="margin:10px 0 0">Or try the module with a simulation of your original image:</p>'), row);
+      }
+      frag.append(box);
+      return frag;
+    }
+    const q = r.kind === 'two' ? `Match quality: ${r.quality}` : r.note === 'no-original' ? 'Single-image estimate; add the original image for the recommended two-image mode' : 'Best-effort estimate from one image';
+    frag.append(h(`<div class="verdict"><div><span class="small muted">Predicted deficiency</span><div class="type">${L[r.pred]}</div></div><div class="conf">Confidence ${(100 * r.probs[r.pred]).toFixed(0)}%<br><span class="small">${q}</span></div></div>`));
+    frag.append(confBars(r.probs, r.pred));
+    if (r.kind === 'two') {
+      const { wrap, best, names } = scoreTable(r);
+      frag.append(h(`<p>The uploaded image is closest to the <b>${L[r.pred]}</b> simulation. ${r.agree} of 5 similarity measures pick the same deficiency${r.agree < 5 ? ' (' + best.map((t, i) => (t === r.pred ? null : names[i])).filter(Boolean).map((n) => 'not by ' + n).join(', ') + ')' : ''}.</p>`), wrap);
+      const grid = h('<div class="tiles"></div>');
+      grid.append(tile({ title: 'Uploaded image', img: d.img, cap: `${A.esc(d.name)} · the image to identify.` }));
+      for (const t of T) grid.append(tile({ title: `Simulated ${lower(t)}`, img: A.simOf(C.fitMax(o.img, A.ANALYSIS_SIDE), t), best: t === r.pred, badge: `ΔE ${r.scores[t].dE.mean.toFixed(2)}`, badgeCls: t === r.pred ? 'badge--best' : '', cap: `${L[t]} simulation of the original at analysis size (${A.ANALYSIS_SIDE} px).` }));
+      frag.append(grid);
+    } else {
+      const nn = r.neighbors.map((n) => `<span class="badge">${C.TYPE_SHORT[n.label]} · d ${n.d.toFixed(2)}</span>`).join(' ');
+      const fwrap = h('<div class="table-wrap"></div>');
+      fwrap.innerHTML = `<table><caption class="sr-only">Colour features of the deficient image</caption><thead><tr><th>Feature</th><th>Value</th></tr></thead><tbody>${
+        C.FEATURE_NAMES.map((n, i) => `<tr><td>${n}</td><td>${num(r.features[i], 4)}</td></tr>`).join('')}</tbody></table>`;
+      frag.append(hs(`<p>Nearest training examples (label · standardised distance): ${nn}</p><p class="small muted">Model: k = 7, ${r.nTrain} simulated training images built from the ${SAMPLES.DEFS.length} sample images${r.nExcluded ? ` (${r.nExcluded} of the same scene left out)` : ''}. The three probabilities are inverse-distance weighted votes of the neighbours.</p>`), fwrap);
+    }
+    frag.append(h('<p class="note">This matches an image to simulations. It is not a medical diagnosis and does not tell anything about the colour vision of a person.</p>'));
+    const row = h('<div class="btn-row"></div>');
+    const go = h(`<button class="btn btn--primary" type="button">Daltonize for ${L[r.pred]}</button>`);
+    go.addEventListener('click', () => { $('#sel-deficiency').value = r.pred; st.defType = r.pred; A.setView('daltonize'); });
+    const unset = h('<button class="btn" type="button">Use the automatic target</button>');
+    unset.addEventListener('click', () => { $('#sel-deficiency').value = 'auto'; st.defType = 'auto'; A.setView('daltonize'); });
+    row.append(go, unset);
+    frag.append(row);
+    return frag;
+  }
+
+  /* ---------------- 3. Colour difference ---------------- */
+  function buildDiff() {
+    const o = A.state.original;
+    if (!o) return noOriginal();
+    const t = A.state.diffType, maxDE = 60;
+    const a = C.fitMax(o.img, 512), sim = C.simulate(a, t), hm = heatCanvas(a, sim, maxDE);
+    const frag = document.createDocumentFragment();
+    frag.append(hs(`<h2>3 · Colour difference analysis</h2><p class="small muted">Left: how far each pixel moves in CIELAB (ΔE*ab) between the original and the ${lower(t)} simulation. Right: the error signal E = original − simulated that later drives the enhancement; mid-grey means nothing is lost. Differences below ΔE 2 are barely visible, above ΔE 10 they are obvious.</p>`));
+    frag.append(typeSegmented(t, 'Deficiency used for the colour difference', (type) => { A.state.diffType = type; A.renderView(); }));
+    const grid = h('<div class="two"></div>');
+    const heatTile = tile({ title: 'ΔE map, original vs simulated', img: a, cap: `ΔE per pixel, 0 to ${maxDE}. Mean ΔE ${hm.stats.mean.toFixed(1)}.` });
+    heatTile.querySelector('canvas').replaceWith(hm.canvas);
+    hm.canvas.style.cssText = 'display:block;width:100%;height:auto;background:#000;cursor:zoom-in';
+    hm.canvas.addEventListener('click', () => A.openLightbox(hm.canvas, 'ΔE map', A.fileName(o, 'dE_map_' + t)));
+    const errC = errorCanvas(a, t);
+    const errTile = tile({ title: 'Error signal E', img: a, cap: `original − ${lower(t)} simulation, per channel. Red lost: bright red; green lost: bright green.` });
+    errTile.querySelector('canvas').replaceWith(errC);
+    errC.style.cssText = 'display:block;width:100%;height:auto;background:#000;cursor:zoom-in';
+    errC.addEventListener('click', () => A.openLightbox(errC, 'Error signal', A.fileName(o, 'error_' + t)));
+    grid.append(heatTile, errTile);
+    const scale = h('<div class="legend"></div>');
+    scale.append(scaleBar(maxDE), h('<span>ΔE 0 … ' + maxDE + '</span>'));
+    grid.append(scale);
+    frag.append(grid);
+    const st = hm.stats;
+    const mg = h('<div class="metric-grid"></div>');
+    frag.append(mg);
+    mg.append(metric('Mean ΔE', num(st.mean, 1), `over ${a.w}×${a.h} pixels`), metric('95th percentile ΔE', num(st.p95, 1), '95% of pixels are below'),
+      metric('Largest ΔE', num(st.max, 1), 'most changed pixel'), metric('Pixels with ΔE > 10', pct(st.frac10, 1), 'obvious difference'), metric('Pixels with ΔE > 20', pct(st.frac20, 1), 'colours look alike'));
+    frag.append(hs('<h3>Distribution of ΔE</h3><p class="small muted">Share of pixels per ΔE level (0 to 60 and above).</p>'), histCanvas(st.map, maxDE));
+    const small = C.fitMax(o.img, A.ANALYSIS_SIDE);
+    const rows = T.map((type) => {
+      const s = C.simulate(small, type), d = C.deltaEStats(C.lab(small), C.lab(s), false), mm = C.mse(small, s);
+      return { type, mean: d.mean, p95: d.p95, mse: mm, psnr: C.psnr(mm), ssim: C.ssim(C.luma(small), C.luma(s), small.w, small.h), hist: C.histCorrelation(small, s) };
+    });
+    const best = { mean: rows.reduce((a, b) => (b.mean < a.mean ? b : a)).type, hist: rows.reduce((a, b) => (b.hist > a.hist ? b : a)).type };
+    const wrap = h('<div class="table-wrap"></div>');
+    wrap.innerHTML = `<table><caption class="sr-only">Colour difference between the original and each simulation, computed at ${A.ANALYSIS_SIDE} pixels</caption><thead><tr><th>Simulation</th><th>Mean ΔE</th><th>ΔE p95</th><th>MSE</th><th>PSNR (dB)</th><th>SSIM</th><th>Histogram corr.</th></tr></thead><tbody>${
+      rows.map((r) => `<tr class="${r.type === t ? 'is-best' : ''}"><td>${L[r.type]}</td><td class="${best.mean === r.type ? 'is-best' : ''}">${num(r.mean, 2)}</td><td>${num(r.p95, 1)}</td><td>${num(r.mse, 1)}</td><td>${num(r.psnr, 1)}</td><td>${num(r.ssim, 3)}</td><td class="${best.hist === r.type ? 'is-best' : ''}">${num(r.hist, 3)}</td></tr>`).join('')}</tbody></table>`;
+    frag.append(h('<h3>All three simulations</h3>'), wrap);
+    return frag;
+  }
+
+  /* ---------------- 4. Daltonize ---------------- */
+  function buildDaltonize() {
+    const o = A.state.original;
+    if (!o) return noOriginal();
+    const { type, origin } = A.effectiveType(), s = A.state.strength, u = uplift(o, type, s), sep = u.sep;
+    const enh = C.daltonize(o.img, type, s), n = sep.pairs.length, rc = C.pairRescue(sep);
+    const frag = document.createDocumentFragment();
+    frag.append(hs(`<h2>4 · Daltonization (error-signal enhancement)</h2><p class="small muted">Target: <b>${L[type]}</b>, ${origin}. Strength ${(100 * s).toFixed(0)}%. The error signal E = original − simulated is redistributed towards the channels the deficiency still sees: D = original + s·(C·E). The two right-hand tiles show how a person with ${lower(type)} would see the pictures.</p>`));
+    const grid = h('<div class="tiles"></div>');
+    grid.append(tile({ title: 'Original', img: o.img, cap: 'The input image.', file: A.fileName(o, 'original') }));
+    grid.append(tile({ title: 'Enhanced', img: enh, best: true, badge: `strength ${(100 * s).toFixed(0)}%`, badgeCls: 'badge--best', cap: `Daltonized for ${lower(type)}.`, file: A.fileName(o, 'enhanced_' + type) }));
+    grid.append(tile({ title: 'Original, as seen', img: A.simOf(o.img, type), badge: `${n} pairs: ${sep.okBefore}/${n} distinct`, badgeCls: sep.okBefore < n ? 'badge--bad' : 'badge--ok', cap: `Simulated ${lower(type)} view of the original.` }));
+    grid.append(tile({ title: 'Enhanced, as seen', img: C.simulate(enh, type), best: true, badge: `${n} pairs: ${sep.okAfter}/${n} distinct${rc.rescued ? ` · ${rc.rescued} rescued` : ''}${rc.lost ? ` · ${rc.lost} lost` : ''}`, badgeCls: sep.okAfter > sep.okBefore ? 'badge--ok' : (rc.lost ? 'badge--bad' : ''), cap: `Simulated ${lower(type)} view of the enhanced image.` }));
+    frag.append(grid);
+    const mg = h('<div class="metric-grid"></div>');
+    const up = (a, b) => `<span class="${b >= a ? 'up' : 'down'}">${a} → ${b}</span>`;
+    mg.append(metric('Colour pairs distinguishable', n ? `${sep.okAfter} of ${n}` : '–', n ? `before enhancement ${sep.okBefore} of ${n} (ΔE ≥ 10)` : 'fewer than two colours in the image'));
+    mg.append(metric('Confusable pairs rescued', n ? `${rc.rescued} of ${rc.confusable}` : '–', !n ? 'fewer than two colours in the image' : (rc.lost ? `${rc.lost} distinct pair${rc.lost > 1 ? 's' : ''} become${rc.lost > 1 ? '' : 's'} confusable` : 'no distinct pair lost')));
+    mg.append(metric('Mean pair ΔE', num(sep.meanAfter, 1), `before ${num(sep.meanBefore, 1)}`));
+    mg.append(metric('Worst pair ΔE', num(sep.minAfter, 1), `before ${num(sep.minBefore, 1)}`));
+    mg.append(metric('Chromatic detail kept', pct(u.edgeAfter, 0), `under ${lower(type)}; before ${pct(u.edgeBefore, 0)} of the original's`));
+    mg.append(metric('Shift from the original', num(u.shift, 1), 'ΔE paid in normal vision'));
+    frag.append(mg);
+    if (n) {
+      const list = h('<div></div>');
+      // most confusable pairs first: rescued = confusable before and distinct after, lost = the reverse
+      const state = (p) => (p.before < 10 ? (p.after >= 10 ? ['rescued', 'st--ok'] : ['still confusable', 'st--bad']) : (p.after < 10 ? ['lost', 'st--bad'] : ['distinct', '']));
+      for (const p of [...sep.pairs].sort((a, b) => a.before - b.before)) {
+        const sw = (c) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`, [txt, cls] = state(p);
+        list.append(h(`<div class="pairrow"><span class="swatch" style="background:${sw(p.a)}"></span><span class="swatch" style="background:${sw(p.b)}"></span><div class="trackbar"><i style="width:${Math.min(100, 100 * p.before / 60).toFixed(1)}%"></i><i class="after" style="width:${Math.min(100, 100 * p.after / 60).toFixed(1)}%"></i><span class="thresh" style="left:${(100 * 10 / 60).toFixed(1)}%"></span></div><span class="mono">${p.before.toFixed(1)} → ${p.after.toFixed(1)}<i class="st ${cls}">${txt}</i></span></div>`));
+      }
+      frag.append(hs('<h3>Dominant colour pairs</h3><p class="small muted">ΔE between each pair of dominant colours under the simulated deficiency, before and after enhancement, most confusable pairs first. The white tick marks ΔE 10, the level from which colours are counted as distinguishable: pairs below it that end above it are rescued, pairs that drop below it are lost.</p>'), list,
+        h('<div class="legend"><span><i style="background:#6cb6ff"></i>before</span><span><i style="background:#f2a93b"></i>after</span></div>'));
+    }
+    if (type === 'tritanopia') frag.append(h('<p class="note">The tritanopia correction matrix is a symmetric extension of Fidaner\'s red-green matrix (an author\'s extension, not from the paper).</p>'));
+    const row = h('<div class="btn-row"></div>');
+    const dl = h('<button class="btn btn--primary" type="button">Download enhanced PNG</button>');
+    dl.addEventListener('click', () => A.downloadCanvas(A.canvasOf(enh), A.fileName(o, 'enhanced_' + type)));
+    const sheet = h('<button class="btn" type="button">Download 4-picture sheet</button>');
+    sheet.addEventListener('click', () => A.downloadCanvas(comparisonSheet([{ img: o.img, label: 'Original' }, { img: enh, label: `Enhanced for ${L[type]}` }, { img: A.simOf(o.img, type), label: `Original as seen with ${lower(type)}` }, { img: C.simulate(enh, type), label: `Enhanced as seen with ${lower(type)}` }], o.name, `Daltonization for ${L[type]}, strength ${(100 * s).toFixed(0)}%`), A.fileName(o, 'enhancement_sheet_' + type)));
+    row.append(dl, sheet);
+    frag.append(row);
+    return frag;
+  }
+
+  /* ---------------- 5. Compare ---------------- */
+  function comparisonSheet(items, title, subtitle) {
+    const tw = 320, th = 240, bar = 28, pad = 12, cols = 3, rows = Math.ceil(items.length / cols);
+    const W = cols * (tw + pad) + pad, H = 74 + rows * (th + bar + pad) + pad + 30;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#16191f'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#e9ecf1'; ctx.font = '600 20px system-ui, sans-serif'; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillText(title, pad, 30);
+    ctx.fillStyle = '#a3abb7'; ctx.font = '14px system-ui, sans-serif';
+    ctx.fillText(subtitle, pad, 54);
+    items.forEach((it, i) => {
+      const x = pad + (i % cols) * (tw + pad), y = 70 + Math.floor(i / cols) * (th + bar + pad);
+      ctx.fillStyle = '#1d2129'; ctx.fillRect(x, y, tw, bar);
+      ctx.fillStyle = '#0b0d11'; ctx.fillRect(x, y + bar, tw, th);
+      ctx.fillStyle = '#e9ecf1'; ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillText(it.label, x + 8, y + 19);
+      const sc = Math.min(tw / it.img.w, th / it.img.h), dw = it.img.w * sc, dh = it.img.h * sc;
+      ctx.drawImage(A.canvasOf(it.img), x + (tw - dw) / 2, y + bar + (th - dh) / 2, dw, dh);
+    });
+    ctx.fillStyle = '#a3abb7'; ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText('CVD Studio · standard RGB matrices for simulation, error-signal daltonization · not a medical device', pad, H - 14);
+    return c;
+  }
+  function buildCompare() {
+    const o = A.state.original;
+    if (!o) return noOriginal();
+    const d = A.state.deficient, { type, origin } = A.effectiveType(), s = A.state.strength;
+    const enh = C.daltonize(o.img, type, s);
+    const frag = document.createDocumentFragment();
+    frag.append(hs(`<h2>5 · Side by side</h2><p class="small muted">Original, the three simulations, the uploaded deficient image${d ? '' : ' (none yet)'} and the enhanced image. Enhancement targets <b>${L[type]}</b> (${origin}) at strength ${(100 * s).toFixed(0)}%.</p>`));
+    const grid = h('<div class="tiles"></div>');
+    const items = [{ img: o.img, label: 'Original', cap: 'The input image.' }];
+    for (const t of T) items.push({ img: A.simOf(o.img, t), label: L[t], cap: `Simulation of ${lower(t)}.` });
+    const res = A.state.result, ident = res && d ? ` · identified as ${L[res.pred]}` : '';
+    if (d) items.push({ img: d.img, label: 'Uploaded deficient', cap: `${A.esc(d.name)}${ident}.` });
+    items.push({ img: enh, label: 'Enhanced', cap: `Daltonized for ${lower(type)}, strength ${(100 * s).toFixed(0)}%.` });
+    items.forEach((it, i) => grid.append(tile({ title: it.label, img: it.img, best: it.label === 'Enhanced', cap: it.cap, file: A.fileName(o, it.label.toLowerCase().replace(/\s+/g, '_')) })));
+    frag.append(grid);
+    const row = h('<div class="btn-row"></div>');
+    const sheet = h('<button class="btn btn--primary" type="button">Download comparison sheet (PNG)</button>');
+    sheet.addEventListener('click', () => A.downloadCanvas(comparisonSheet(items.map((it) => ({ img: it.img, label: it.label })), o.name, `Comparison · enhanced for ${L[type]} at ${(100 * s).toFixed(0)}%`), A.fileName(o, 'comparison_sheet')));
+    const dl = h('<button class="btn" type="button">Download enhanced image</button>');
+    dl.addEventListener('click', () => A.downloadCanvas(A.canvasOf(enh), A.fileName(o, 'enhanced_' + type)));
+    row.append(sheet, dl);
+    frag.append(row);
+    return frag;
+  }
+
+  /* ---------------- dispatcher ---------------- */
+  const BUILD = { simulate: buildSimulate, identify: buildIdentify, diff: buildDiff, daltonize: buildDaltonize, compare: buildCompare, evaluate: (my) => EVAL.build(my) };
+  A.setRenderer((view) => {
+    const my = ++token;
+    Promise.resolve(BUILD[view](my)).then((node) => {
+      if (my !== token || A.state.view !== view || !node) return;
+      VIEWS[view].replaceChildren(node);
+    });
+  });
+})();
+
+/* ==========================================================================
+   Page logic, part 3: evaluation on simulated test images with known labels.
+   Test set: 8 sample images x 3 deficiencies x 5 perturbations = 120 images.
+   ========================================================================== */
+const EVAL = (() => {
+  'use strict';
+  const A = APP, C = CVD, T = C.TYPES, L = C.TYPE_LABEL, S = C.TYPE_SHORT;
+  const SIDE = 256;
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const argmaxProb = (p) => T.reduce((a, b) => (p[b] > p[a] ? b : a));
+  let lastToken = 0;
+  function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+  function hs(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); const f = document.createDocumentFragment(); f.append(...t.content.childNodes); return f; }
+  const mapImg = (img, f) => { const o = C.makeImage(img.w, img.h); for (let i = 0; i < o.data.length; i++) o.data[i] = f(img.data[i]); return o; };
+  function jpegRoundTrip(img) {
+    return new Promise((res) => {
+      A.canvasOf(img).toBlob((blob) => {
+        if (!blob) { res(img); return; }
+        const url = URL.createObjectURL(blob), im = new Image();
+        im.onload = () => {
+          URL.revokeObjectURL(url);
+          const c = document.createElement('canvas'); c.width = img.w; c.height = img.h;
+          const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0);
+          res(C.fromRGBA(ctx.getImageData(0, 0, img.w, img.h).data, img.w, img.h));
+        };
+        im.onerror = () => { URL.revokeObjectURL(url); res(img); };
+        im.src = url;
+      }, 'image/jpeg', 0.6);
+    });
+  }
+  const strSeed = (s) => [...s].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  // Perturbations applied to a simulated image before it is identified
+  const PERT = [
+    { id: 'none', name: 'exact simulation', fn: async (img) => img },
+    { id: 'jpeg', name: 'JPEG re-encoded (quality 60%)', fn: jpegRoundTrip },
+    { id: 'rescale', name: 'downscaled 50% and back', fn: async (img) => C.resize(C.resize(img, Math.max(1, Math.round(img.w / 2)), Math.max(1, Math.round(img.h / 2))), img.w, img.h) },
+    { id: 'bright', name: '15% brighter', fn: async (img) => mapImg(img, (x) => clamp(x * 1.15)) },
+    { id: 'noise', name: 'uniform noise of ±5 levels', fn: (img, seed) => { const rnd = C.mulberry32(strSeed(seed)); return Promise.resolve(mapImg(img, (x) => clamp(x + (rnd() - 0.5) * (10 / 255)))); } },
+  ];
+  const METRICS = [['dE', 'mean ΔE'], ['mse', 'MSE'], ['ssim', 'SSIM'], ['hist', 'histogram correlation']];
+  const pick = (sc, key, low) => T.reduce((a, b) => ((low ? sc[b][key] < sc[a][key] : sc[b][key] > sc[a][key]) ? b : a));
+
+  // Scores a test image against the three simulations of one clean reference
+  function scorer(base) {
+    const sims = {}, labS = {}, yS = {}, histS = {};
+    for (const t of T) {
+      const s = C.simulate(base, t);
+      sims[t] = s; labS[t] = C.lab(s); yS[t] = C.luma(s);
+      histS[t] = [0, 1, 2].map((ch) => C.channelHistogram(s, ch));
+    }
+    return (cand) => {
+      const labC = C.lab(cand), yC = C.luma(cand), hist = [0, 1, 2].map((ch) => C.channelHistogram(cand, ch)), sc = {};
+      for (const t of T) {
+        sc[t] = { dE: C.deltaEStats(labC, labS[t], false).mean, mse: C.mse(cand, sims[t]), ssim: C.ssim(yC, yS[t], cand.w, cand.h),
+          hist: [0, 1, 2].reduce((a, ch) => a + C.pearson(hist[ch], histS[t][ch]), 0) / 3 };
+      }
+      const by = {};
+      for (const [key] of METRICS) by[key] = pick(sc, key, key === 'dE' || key === 'mse');
+      return by;
+    };
+  }
+  const models = new Map();
+  // Nearest-neighbour model that has never seen the given sample image (leave-one-image-out)
+  function modelExcluding(sourceId) {
+    if (!models.has(sourceId)) models.set(sourceId, C.trainKNN(A.trainingSamples().filter((s) => s.source !== sourceId)));
+    return models.get(sourceId);
+  }
+  function sampleBase(def) {
+    const c = SAMPLES.canvas(def.id);
+    return C.fitMax(C.fromRGBA(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, c.height), SIDE);
+  }
+  async function run(onProgress) {
+    const rows = [], total = SAMPLES.DEFS.length * T.length * PERT.length;
+    let n = 0;
+    for (const def of SAMPLES.DEFS) {
+      const base = sampleBase(def), score = scorer(base), model = modelExcluding(def.id);
+      const sims = {};
+      for (const t of T) sims[t] = C.simulate(base, t);
+      for (const t of T) {
+        for (const p of PERT) {
+          const cand = await p.fn(sims[t], def.id + t + p.id);
+          const by = score(cand), one = model.predict(C.extractFeatures(cand));
+          rows.push({ image: def.name, id: def.id, type: t, pert: p.id, pertName: p.name, two: by.dE, single: argmaxProb(one.probs), singleConf: one.probs[argmaxProb(one.probs)], by });
+          n++;
+          onProgress(n, total);
+          await A.tick();
+        }
+      }
+    }
+    return { rows, enh: enhancementTable(), total };
+  }
+  // Distinguishability of dominant colour pairs before and after daltonization
+  function enhancementTable() {
+    return SAMPLES.DEFS.map((def) => {
+      const base = sampleBase(def), row = { image: def.name, id: def.id };
+      for (const t of T) { const s = C.separability(base, t, 1); s.rescue = C.pairRescue(s); row[t] = s; }
+      return row;
+    });
+  }
+  function confusion(rows, key) {
+    const m = {};
+    for (const a of T) { m[a] = {}; for (const b of T) m[a][b] = 0; }
+    for (const r of rows) m[r.type][r[key]]++;
+    return m;
+  }
+  const correct = (rows, key) => rows.filter((r) => r[key] === r.type).length;
+  const pct = (x) => (100 * x).toFixed(1) + '%';
+  const RG = ['protanopia', 'deuteranopia'];
+  const wrongKind = (rows, key) => {
+    const wrong = rows.filter((r) => r[key] !== r.type);
+    return { rg: wrong.filter((r) => RG.includes(r[key]) && RG.includes(r.type)).length, tri: wrong.filter((r) => r[key] === 'tritanopia' || r.type === 'tritanopia').length, all: wrong.length };
+  };
+
+  /* ---------------- rendering ---------------- */
+  function matrixTable(m, title) {
+    const wrap = h('<div class="table-wrap"></div>');
+    wrap.innerHTML = `<table class="matrix"><caption>${title}</caption><thead><tr><th>True ↓ / predicted →</th>${T.map((b) => `<th>${S[b]}</th>`).join('')}<th>Total</th></tr></thead><tbody>${
+      T.map((a) => `<tr><th>${S[a]}</th>${T.map((b) => `<td class="${a === b ? 'is-diag' : m[a][b] ? 'is-off' : ''}">${m[a][b]}${a === b ? `<br><span class="small">${(100 * m[a][b] / Math.max(1, T.reduce((s, x) => s + m[a][x], 0))).toFixed(0)}%</span>` : ''}</td>`).join('')}<td>${T.reduce((s, x) => s + m[a][x], 0)}</td></tr>`).join('')}</tbody></table>`;
+    return wrap;
+  }
+  // cls = 'wrap' lets long text cells break instead of widening the table
+  function table(caption, head, rows, cls = '') {
+    const wrap = h('<div class="table-wrap"></div>');
+    wrap.innerHTML = `<table class="${cls}"><caption class="sr-only">${caption}</caption><thead><tr>${head.map((x) => `<th>${x}</th>`).join('')}</tr></thead><tbody>${
+      rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    return wrap;
+  }
+  const cell = (s) => (s.pairs.length
+    ? `${s.okBefore} → ${s.okAfter} of ${s.pairs.length}<br><span class="small muted">ΔE ${s.meanBefore.toFixed(1)} → ${s.meanAfter.toFixed(1)}</span>` +
+      (s.rescue.confusable || s.rescue.lost
+        ? `<br><span class="small">${s.rescue.rescued} of ${s.rescue.confusable} confusable rescued${s.rescue.lost ? `, ${s.rescue.lost} lost` : ''}</span>`
+        : '<br><span class="small muted">no confusable pair</span>')
+    : 'no colour pairs');
+  function resultsBox(res) {
+    const d = h('<div class="results"></div>');
+    d.append(renderResults(res));
+    return d;
+  }
+  function renderResults(res) {
+    const frag = document.createDocumentFragment(), rows = res.rows;
+    const cTwo = correct(rows, 'two'), cSingle = correct(rows, 'single');
+    const enh = res.enh, pairsTotal = enh.reduce((s, r) => s + T.reduce((a, t) => a + r[t].pairs.length, 0), 0);
+    const okBefore = enh.reduce((s, r) => s + T.reduce((a, t) => a + r[t].okBefore, 0), 0), okAfter = enh.reduce((s, r) => s + T.reduce((a, t) => a + r[t].okAfter, 0), 0);
+    const zero = { confusable: 0, rescued: 0, lost: 0 }, add = (a, x) => ({ confusable: a.confusable + x.confusable, rescued: a.rescued + x.rescued, lost: a.lost + x.lost });
+    const rc = enh.reduce((s, r) => add(s, T.reduce((a, t) => add(a, r[t].rescue), zero)), zero);
+    const mg = h('<div class="metric-grid"></div>');
+    mg.append(h(`<div class="metric"><span class="k">Two-image identification</span><span class="v">${pct(cTwo / rows.length)}</span><div class="d">${cTwo} of ${rows.length} correct</div></div>`),
+      h(`<div class="metric"><span class="k">Single-image identification</span><span class="v">${pct(cSingle / rows.length)}</span><div class="d">${cSingle} of ${rows.length} correct</div></div>`),
+      h(`<div class="metric"><span class="k">Colour pairs distinguishable</span><span class="v">${okAfter} / ${pairsTotal}</span><div class="d">before enhancement ${okBefore} of ${pairsTotal} (ΔE ≥ 10)</div></div>`),
+      h(`<div class="metric"><span class="k">Confusable pairs rescued</span><span class="v">${rc.rescued} of ${rc.confusable}</span><div class="d">${rc.lost} distinct pairs become confusable</div></div>`));
+    frag.append(mg);
+    const byP = PERT.map((p) => { const sub = rows.filter((r) => r.pert === p.id); return { ...p, two: correct(sub, 'two') / sub.length, single: correct(sub, 'single') / sub.length, n: sub.length }; });
+    const hardest = byP.slice(1).reduce((a, b) => (a.two <= b.two ? a : b));
+    const w2 = wrongKind(rows, 'two'), w1 = wrongKind(rows, 'single');
+    // "3 swap protanopia and deuteranopia and 1 involves tritanopia", or "no error"
+    const errors = (w, label) => (w.all
+      ? `Of the ${w.all} wrong ${label} answers, ${[w.rg ? `${w.rg} swap${w.rg > 1 ? '' : 's'} protanopia and deuteranopia` : '', w.tri ? `${w.tri} involve${w.tri > 1 ? '' : 's'} tritanopia` : ''].filter(Boolean).join(' and ')}.`
+      : `${label} answers contain no error.`);
+    const minSingle = Math.min(...byP.map((x) => x.single));
+    const p = document.createElement('p');
+    p.innerHTML = `Two-image identification names the right deficiency in <b>${pct(cTwo / rows.length)}</b> of the ${rows.length} test images, the single-image estimate in <b>${pct(cSingle / rows.length)}</b>. ` +
+      `On the exact simulations the two scores are ${(100 * byP[0].two).toFixed(0)}% and ${(100 * byP[0].single).toFixed(0)}%. ` +
+      (hardest.two < 1 ? `The perturbation that hurts the two-image mode most is "${hardest.name}" (${(100 * hardest.two).toFixed(0)}%); ` : 'Every perturbation keeps the two-image mode at 100%; ') +
+      (minSingle < 1 ? `on its hardest perturbation the single-image mode still scores ${(100 * minSingle).toFixed(0)}%. ` : 'the single-image mode also stays at 100% under every perturbation. ') +
+      `${errors(w2, 'two-image')} ${errors(w1, 'single-image')}`;
+    frag.append(p);
+    const two = h('<div class="two"></div>');
+    two.append(matrixTable(confusion(rows, 'two'), 'Confusion matrix, two-image mode'), matrixTable(confusion(rows, 'single'), 'Confusion matrix, single-image mode'));
+    frag.append(two);
+    frag.append(h('<h3>Accuracy per perturbation</h3>'), table('Identification accuracy for each perturbation', ['Perturbation', 'Test images', 'Two-image mode', 'Single-image mode'],
+      byP.map((x) => [x.name, x.n, pct(x.two), pct(x.single)])));
+    frag.append(h('<h3>Which similarity measure decides best (two-image mode)</h3>'), table('Accuracy of each similarity measure used alone', ['Measure', 'Correct', 'Protanopia ↔ deuteranopia errors', 'Errors involving tritanopia'],
+      METRICS.map(([key, name]) => {
+        const list = rows.map((r) => ({ type: r.type, m: r.by[key] })), ok = list.filter((r) => r.m === r.type).length, w = wrongKind(list, 'm');
+        return [name, `${pct(ok / rows.length)} (${ok} of ${rows.length})`, w.rg, w.tri];
+      })));
+    frag.append(hs('<h3>Enhancement: dominant colour pairs distinguishable under the simulated deficiency</h3><p class="small muted">Each cell: number of colour pairs with ΔE ≥ 10 before → after daltonization, then the mean pair ΔE before → after, then how many of the pairs that were confusable (ΔE &lt; 10) are rescued and how many distinct pairs are lost.</p>'),
+      table('Colour pairs before and after daltonization', ['Image', ...T.map((t) => L[t])], enh.map((r) => [r.image, ...T.map((t) => cell(r[t]))]), 'wrap'));
+    const plate = enh.find((r) => r.id === 'plate'), traffic = enh.find((r) => r.id === 'traffic');
+    const p2 = document.createElement('p');
+    p2.innerHTML = `Across all sample images and deficiencies, ${okBefore} of ${pairsTotal} dominant colour pairs are distinguishable before daltonization and ${okAfter} after. ` +
+      `Of the ${rc.confusable} pairs that are confusable before enhancement (ΔE below 10 under the simulated deficiency), ${rc.rescued} become distinguishable; ${rc.lost ? `${rc.lost} previously distinguishable pairs become confusable` : 'no distinguishable pair becomes confusable'}, a net change of ${rc.rescued - rc.lost >= 0 ? '+' : ''}${rc.rescued - rc.lost} pairs. ` +
+      `On the generated Ishihara-style plate the mean pair ΔE under protanopia goes from ${plate.protanopia.meanBefore.toFixed(1)} to ${plate.protanopia.meanAfter.toFixed(1)} and under deuteranopia from ${plate.deuteranopia.meanBefore.toFixed(1)} to ${plate.deuteranopia.meanAfter.toFixed(1)}; ` +
+      `on the traffic-light scene under deuteranopia it goes from ${traffic.deuteranopia.meanBefore.toFixed(1)} to ${traffic.deuteranopia.meanAfter.toFixed(1)}.`;
+    frag.append(p2);
+    const row = h('<div class="btn-row"></div>');
+    const csvId = h('<button class="btn" type="button">Download identification results (CSV)</button>');
+    csvId.addEventListener('click', () => A.downloadText(csvText(['image', 'true_type', 'perturbation', 'two_image_prediction', 'single_image_prediction', 'single_image_confidence'],
+      rows.map((r) => [r.image, r.type, r.pertName, r.two, r.single, r.singleConf.toFixed(3)])), 'cvd_identification_results.csv', 'text/csv;charset=utf-8'));
+    const csvEnh = h('<button class="btn" type="button">Download enhancement results (CSV)</button>');
+    csvEnh.addEventListener('click', () => A.downloadText(csvText(['image', 'deficiency', 'pairs', 'pairs_distinguishable_before', 'pairs_distinguishable_after', 'confusable_pairs_before', 'rescued', 'lost', 'mean_pair_dE_before', 'mean_pair_dE_after'],
+      enh.flatMap((r) => T.map((t) => [r.image, t, r[t].pairs.length, r[t].okBefore, r[t].okAfter, r[t].rescue.confusable, r[t].rescue.rescued, r[t].rescue.lost, r[t].meanBefore.toFixed(2), r[t].meanAfter.toFixed(2)]))), 'cvd_enhancement_results.csv', 'text/csv;charset=utf-8'));
+    row.append(csvId, csvEnh);
+    frag.append(row, h('<p class="note">The test images come from the same simulation matrices that the identification uses, so these numbers describe the pipeline on ideal, synthetic input. Real photos, screenshots and scans are noisier; single-image results in particular are estimates, not diagnoses.</p>'));
+    return frag;
+  }
+  const csvText = (head, rows) => [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\r\n') + '\r\n';
+  async function execute(btn, progress, box, my) {
+    btn.disabled = true;
+    A.status('Running the evaluation…');
+    try {
+      const res = await run((n, total) => { progress.textContent = `Testing image ${n} of ${total}…`; A.status(`Evaluation: ${n} of ${total} test images`); });
+      A.state.evalResult = res;
+      A.status(`Evaluation finished: ${res.rows.length} test images.`);
+      btn.disabled = false; btn.textContent = 'Run evaluation again';
+      if (my !== lastToken || A.state.view !== 'evaluate') return;
+      progress.textContent = '';
+      for (const n of [...box.querySelectorAll('.results, hr.results')]) n.remove();
+      box.append(h('<hr class="results" style="border:0;border-top:1px solid var(--line);margin:14px 0">'), resultsBox(res));
+    } catch (e) { A.status('The evaluation did not finish: ' + e.message); btn.disabled = false; }
+  }
+  function build(my) {
+    lastToken = my;
+    const box = h('<div></div>');
+    const n = SAMPLES.DEFS.length * T.length * PERT.length;
+    box.append(hs(`<h2>6 · Evaluation on simulated test images</h2><p class="small muted">${SAMPLES.DEFS.length} sample images × 3 deficiencies × ${PERT.length} perturbations give ${n} test images with a known label. Two-image mode compares each test image with the three simulations of its clean original; single-image mode uses a nearest-neighbour model that never saw the source image (leave-one-image-out). Enhancement is scored by the ΔE between dominant colour pairs before and after daltonization.</p>`));
+    const res = A.state.evalResult;
+    if (res) box.append(resultsBox(res), h('<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">'));
+    const row = h('<div class="btn-row"></div>');
+    const btn = h(`<button class="btn btn--primary" type="button">${res ? 'Run evaluation again' : 'Run evaluation'}</button>`);
+    const progress = h('<span class="status" role="status" aria-live="polite"></span>');
+    btn.addEventListener('click', () => execute(btn, progress, box, my));
+    row.append(btn, progress);
+    box.append(row);
+    return box;
+  }
+  return { build };
+})();
+</script>
+</body>
+</html>
